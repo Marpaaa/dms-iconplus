@@ -1,0 +1,326 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../**/*.blade.php';
+@source '../**/*.js';
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    --color-brand-50: #eefbff;
+    --color-brand-100: #d8f4ff;
+    --color-brand-500: #00aeef;
+    --color-brand-600: #0097d3;
+    --color-brand-700: #0d5a71;
+    --color-brand-900: #093a4d;
+    --color-ink-900: #0f172a;
+    --color-line: #e2e8f0;
+    --color-surface-0: #f8fafc;
+    --color-surface-1: #ffffff;
+    --shadow-card: 0 12px 30px -20px rgba(13, 90, 113, 0.35);
+    --shadow-soft: 0 16px 40px -24px rgba(15, 23, 42, 0.3);
+}
+
+:root {
+    --icon-blue: #00aeef;
+    --icon-teal: #0d5a71;
+    --icon-yellow: #fff200;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #e2e8f0;
+    --surface: #ffffff;
+    --base: #f8fafc;
+    --shadow-card: 0 12px 30px -20px rgb(13 90 113 / 0.35);
+    --shadow-soft: 0 16px 40px -24px rgb(15 23 42 / 0.3);
+}
+
+html {
+    background: var(--base);
+    scroll-behavior: smooth;
+}
+
+body {
+    font-family: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
+    color: var(--ink);
+    background:
+        radial-gradient(circle at top right, rgba(0, 174, 239, 0.09), transparent 24rem),
+        linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+}
+
+@layer base {
+    button, a, input, select, textarea {
+        transition: 220ms ease-out;
+    }
+
+    button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+        outline: 3px solid rgb(0 174 239 / 0.3);
+        outline-offset: 2px;
+    }
+
+    input[type="text"],
+    input[type="email"],
+    input[type="password"],
+    input[type="number"],
+    input[type="date"],
+    input[type="search"],
+    input[type="file"],
+    select,
+    textarea {
+        min-height: 2.75rem;
+        width: 100%;
+        border-radius: 0.85rem;
+        border: 1px solid rgb(203 213 225 / 0.9);
+        background: linear-gradient(180deg, rgba(248, 250, 252, 0.9), rgba(255, 255, 255, 1));
+        padding: 0.7rem 0.8rem;
+        font-size: 0.875rem;
+        color: #0f172a;
+        box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.02);
+    }
+
+    input[type="file"] {
+        padding: 0.55rem 0.7rem;
+        background: rgba(255, 255, 255, 0.9);
+    }
+
+    input[type="checkbox"],
+    input[type="radio"] {
+        accent-color: #00aeef;
+    }
+
+    input::placeholder,
+    textarea::placeholder {
+        color: #94a3b8;
+    }
+
+    input:focus,
+    select:focus,
+    textarea:focus {
+        border-color: rgba(0, 174, 239, 0.7);
+        background: rgba(255, 255, 255, 1);
+        box-shadow: 0 0 0 3px rgba(0, 174, 239, 0.12);
+        outline: none;
+    }
+
+    label.block,
+    label.text-xs,
+    label > span,
+    form label {
+        color: #475569;
+    }
+}
+
+.app-shell {
+    background: radial-gradient(circle at 92% -10%, rgb(0 174 239 / 0.09), transparent 26rem), var(--base);
+}
+
+.app-sidebar {
+    background: linear-gradient(180deg, #0d5a71 0%, #09485b 100%);
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08);
+}
+
+.app-sidebar a {
+    color: rgb(255 255 255 / 0.68);
+}
+
+.app-sidebar a:hover,
+.app-sidebar a.nav-active {
+    background: rgb(255 255 255 / 0.12);
+    color: white;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+.app-card {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0.96));
+    box-shadow: var(--shadow-card);
+}
+
+.app-card:hover {
+    transform: translateY(-2px);
+    box-shadow: var(--shadow-soft);
+}
+
+.page-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 9999px;
+    background: rgba(0, 174, 239, 0.08);
+    color: #0d5a71;
+    border: 1px solid rgba(13, 90, 113, 0.08);
+    padding: 0.4rem 0.7rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+}
+
+.page-panel {
+    border-radius: 22px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(255, 255, 255, 1));
+    box-shadow: var(--shadow-card);
+}
+
+.page-panel table,
+.page-panel .overflow-x-auto table,
+.app-card table {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 0;
+    table-layout: auto;
+    text-align: left;
+    font-size: 0.875rem;
+}
+
+.page-panel thead th,
+.app-card thead th {
+    background: linear-gradient(180deg, rgba(248, 250, 252, 0.96), rgba(241, 245, 249, 0.96));
+    color: #475569;
+    font-size: 0.68rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    padding: 0.9rem 1.1rem;
+    border-bottom: 1px solid rgb(226 232 240 / 0.9);
+    white-space: nowrap;
+}
+
+.page-panel tbody td,
+.app-card tbody td {
+    padding: 0.9rem 1.1rem;
+    border-bottom: 1px solid rgb(241 245, 249 / 0.9);
+    color: #334155;
+    vertical-align: top;
+}
+
+.page-panel tbody tr:last-child td,
+.app-card tbody tr:last-child td {
+    border-bottom: none;
+}
+
+.page-panel tbody tr:hover,
+.app-card tbody tr:hover {
+    background: rgba(248, 250, 252, 0.72);
+}
+
+.page-panel tbody td:first-child,
+.page-panel thead th:first-child,
+.app-card tbody td:first-child,
+.app-card thead th:first-child {
+    padding-left: 1.25rem;
+}
+
+.page-panel tbody td:last-child,
+.page-panel thead th:last-child,
+.app-card tbody td:last-child,
+.app-card thead th:last-child {
+    padding-right: 1.25rem;
+}
+
+.page-panel button,
+.page-panel [type="submit"],
+.page-panel [type="button"],
+.page-panel a.inline-flex,
+.app-card button,
+.app-card [type="submit"],
+.app-card [type="button"],
+.app-card a.inline-flex {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    border-radius: 0.8rem;
+    border: 1px solid transparent;
+    padding: 0.55rem 0.9rem;
+    font-size: 0.75rem;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+    box-shadow: 0 10px 18px -16px rgb(15 23 42 / 0.42);
+    transition: transform 180ms ease, box-shadow 180ms ease, background-color 180ms ease, border-color 180ms ease;
+}
+
+nav[role="navigation"] a.inline-flex {
+    min-height: 2.25rem;
+    border-color: #cbd5e1;
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    color: #0f172a !important;
+    font-size: 0.875rem;
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.25rem;
+    box-shadow: none;
+}
+
+nav[role="navigation"] a,
+nav[role="navigation"] [aria-current="page"] > span,
+nav[role="navigation"] [aria-disabled="true"] span {
+    border-color: #cbd5e1 !important;
+}
+
+nav[role="navigation"] a.inline-flex:hover {
+    border-color: #bae6fd;
+    background-color: #f0f9ff;
+    color: #0f172a !important;
+    box-shadow: none;
+    transform: none;
+}
+
+nav[role="navigation"] [aria-current="page"] > span {
+    border-color: #7dd3fc !important;
+    background-color: #e0f2fe;
+    color: #0f172a !important;
+}
+
+nav[role="navigation"] [aria-disabled="true"] span {
+    color: #94a3b8;
+}
+
+.page-panel button:hover,
+.page-panel [type="submit"]:hover,
+.page-panel [type="button"]:hover,
+.page-panel a.inline-flex:hover,
+.app-card button:hover,
+.app-card [type="submit"]:hover,
+.app-card [type="button"]:hover,
+.app-card a.inline-flex:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 14px 22px -18px rgb(15 23 42 / 0.52);
+}
+
+.page-panel a.inline-flex,
+.app-card a.inline-flex {
+    text-decoration: none;
+}
+
+.metric-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    border-radius: 9999px;
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    background: rgba(248, 250, 252, 0.9);
+    padding: 0.35rem 0.7rem;
+    font-size: 0.7rem;
+    font-weight: 700;
+    color: #475569;
+}
+
+.mobile-bottom-nav {
+    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+@media (max-width: 640px) {
+    .app-main {
+        padding-bottom: 6.5rem;
+    }
+
+    .field-card {
+        border-radius: 14px;
+    }
+}
