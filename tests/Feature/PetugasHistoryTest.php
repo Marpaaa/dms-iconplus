@@ -187,7 +187,7 @@ class PetugasHistoryTest extends TestCase
                 'reason_id' => $reason->id,
                 'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
             ])
-            ->assertRedirect(route('admin.qc.index'));
+            ->assertRedirect(route('admin.qc.show', $paOrder));
 
         $paOrder->refresh();
         $this->assertSame(PaOrder::QC_STATUS_REJECTED, $paOrder->current_status);

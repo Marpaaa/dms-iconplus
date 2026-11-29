@@ -108,7 +108,7 @@ class BlueprintQcChecklistTest extends TestCase
                 'decision' => 'approve',
                 'qc_checks' => $checks,
             ])
-            ->assertRedirect(route('admin.qc.index'))
+            ->assertRedirect(route('admin.qc.show', $paOrder))
             ->assertSessionHas('success', 'PA telah lolos QC.');
 
         $this->assertDatabaseHas('pa_orders', [
@@ -119,11 +119,13 @@ class BlueprintQcChecklistTest extends TestCase
         $this->assertFalse($paOrder->fresh()->qc_checklist['sn_ont']);
     }
 
-    public function test_admin_can_approve_qc_massal_when_photo_check_is_marked_failed(): void
+    public function test_qc_index_searches_by_customer_id_and_show_renders_detail(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
         $paOrder = PaOrder::factory()->create([
+            'pa_number' => 'PA-QC-SEARCH-001',
+            'customer_id' => 'CUST-SEARCH-001',
             'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
             'qc_status' => PaOrder::QC_STATUS_PENDING,
             'sn_ont_readable' => false,
@@ -138,26 +140,40 @@ class BlueprintQcChecklistTest extends TestCase
             ]);
         }
 
+        $this->actingAs($admin)
+            ->get(route('admin.qc.index', ['q' => 'CUST-SEARCH-001']))
+            ->assertOk()
+            ->assertSee('PA-QC-SEARCH-001')
+            ->assertSee('Buka QC')
+            ->assertDontSee('QC massal');
+
         $checks = array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true);
         $checks['sn_ont'] = false;
 
         $this->actingAs($admin)
-            ->post(route('admin.qc.bulk-review'), [
+            ->get(route('admin.qc.show', $paOrder))
+            ->assertOk()
+            ->assertSee('PA-QC-SEARCH-001')
+            ->assertSee('CUST-SEARCH-001')
+            ->assertSee('Bukti Foto')
+            ->assertSee('A. K3 awal');
+
+        $this->actingAs($admin)
+            ->post(route('admin.qc.review', $paOrder), [
                 'decision' => 'approve',
-                'pa_ids' => [$paOrder->id],
                 'qc_checks' => $checks,
             ])
-            ->assertRedirect(route('admin.qc.index'))
-            ->assertSessionHas('success', 'QC approve tersimpan untuk 1 PA.');
+            ->assertRedirect(route('admin.qc.show', $paOrder))
+            ->assertSessionHas('success', 'PA telah lolos QC.');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
             'qc_status' => PaOrder::QC_STATUS_PASSED,
             'current_status' => PaOrder::QC_STATUS_PASSED,
         ]);
+        $this->assertFalse($paOrder->fresh()->qc_checklist['sn_ont']);
     }
-
-    public function test_qc_index_renders_bulk_review_controls(): void
+    public function test_qc_index_shows_search_form_without_bulk_list(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
@@ -176,11 +192,11 @@ class BlueprintQcChecklistTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.qc.index'))
             ->assertOk()
-            ->assertSee('QC massal')
-            ->assertSee(route('admin.qc.bulk-review'))
-            ->assertSee('pa_ids[]');
+            ->assertSee('Cari ID pelanggan')
+            ->assertSee('Menunggu QC')
+            ->assertDontSee('QC massal')
+            ->assertDontSee('pa_ids[]');
     }
-
     public function test_qc_approval_is_blocked_when_checklist_categories_are_missing(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);

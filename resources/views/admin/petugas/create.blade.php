@@ -26,9 +26,15 @@
                     <label class="mb-1 block text-sm font-medium text-slate-700">Nomor HP</label>
                     <input type="text" name="phone" value="{{ old('phone') }}" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none">
                 </div>
+
                 <div>
-                    <label class="mb-1 block text-sm font-medium text-slate-700">Target Harian</label>
-                    <input type="number" name="daily_target" value="{{ old('daily_target', 20) }}" min="1" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none">
+                    <label class="mb-1 block text-sm font-medium text-slate-700">Kantor Perwakilan</label>
+                    <select name="kantor_perwakilan_id" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none">
+                        <option value="">Pilih KP</option>
+                        @foreach (App\Models\KantorPerwakilan::orderBy('nama')->get() as $kp)
+                            <option value="{{ $kp->id }}" {{ old('kantor_perwakilan_id') == $kp->id ? 'selected' : '' }}>{{ $kp->nama }}</option>
+                        @endforeach
+                    </select>
                 </div>
                 <div>
                     <label class="mb-1 block text-sm font-medium text-slate-700">Wilayah</label>

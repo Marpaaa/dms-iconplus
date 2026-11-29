@@ -105,11 +105,17 @@ class QcAndBastFlowTest extends TestCase
         }
 
         $this->actingAs($admin)
-            ->get(route('admin.qc.index'))
+            ->get(route('admin.qc.index', ['q' => 'CUST-QC-001']))
             ->assertOk()
-            ->assertSee('QC massal')
+            ->assertSee('PA-QC-001')
+            ->assertSee('Buka QC');
+
+        $this->actingAs($admin)
+            ->get(route('admin.qc.show', $paOrder))
+            ->assertOk()
             ->assertSee('A. K3 awal')
-            ->assertSee('F. BA Pengambilan');
+            ->assertSee('F. BA Pengambilan')
+            ->assertSee('Bukti Foto');
 
         $this->actingAs($admin)
             ->post(route('admin.qc.review', $paOrder), [
@@ -305,7 +311,7 @@ class QcAndBastFlowTest extends TestCase
         $this->assertSame(1, $document->allItems()->count());
     }
 
-    public function test_admin_can_bulk_review_pa_atomically(): void
+    public function test_admin_can_review_pa_one_by_one_from_detail_page(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
@@ -314,69 +320,42 @@ class QcAndBastFlowTest extends TestCase
             'kecamatan' => 'Coblong',
             'kelurahan' => 'Dago',
         ]);
-        $fatPoint = FatPoint::create([
-            'kode_fat' => 'FAT-BULK-001',
-            'nama_fat' => 'FAT Bulk',
-            'region_id' => $region->id,
-            'is_active' => true,
-        ]);
-        $splitter = Splitter::create([
-            'kode_splitter' => 'SPL-BULK-001',
-            'nama_splitter' => 'Splitter Bulk',
-            'fat_point_id' => $fatPoint->id,
-            'capacity_port' => 8,
-            'total_port' => 8,
-            'is_active' => true,
-        ]);
         $evidenceTypes = ['k3_awal', 'ont_depan', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'];
         $paOrders = collect();
 
-        foreach (['PA-BULK-001', 'PA-BULK-002', 'PA-BULK-MISSING'] as $index => $paNumber) {
+        foreach (['PA-QC-ONE-001', 'PA-QC-ONE-002', 'PA-QC-ONE-003'] as $paNumber) {
             $paOrder = PaOrder::factory()->create([
                 'pa_number' => $paNumber,
                 'region_id' => $region->id,
                 'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
                 'qc_status' => PaOrder::QC_STATUS_PENDING,
-                'id_pln' => "PLN-BULK-00" . ($index + 1),
-                'id_pln_confirmed' => true,
-                'kwh_status' => 'TIDAK_DITEMUKAN',
-                'kwh_note' => 'Tidak ditemukan.',
-                'kabel_panjang_meter' => 10,
-                'fat_point_id' => $fatPoint->id,
-                'splitter_id' => $splitter->id,
-                'port_number' => $index + 1,
             ]);
             $paOrders->push($paOrder);
 
-            if ($paNumber !== 'PA-BULK-MISSING') {
-                foreach ($evidenceTypes as $type) {
-                    Evidence::create([
-                        'pa_id' => $paOrder->id,
-                        'type' => $type,
-                        'file_path' => "evidence/{$paNumber}/{$type}.jpg",
-                        'uploaded_by' => $admin->id,
-                    ]);
-                }
+            foreach ($evidenceTypes as $type) {
+                Evidence::create([
+                    'pa_id' => $paOrder->id,
+                    'type' => $type,
+                    'file_path' => "evidence/{$paNumber}/{$type}.jpg",
+                    'uploaded_by' => $admin->id,
+                ]);
             }
         }
 
-        $payload = [
-            'decision' => 'approve',
-            'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
-        ];
+        foreach ($paOrders->take(2) as $paOrder) {
+            $this->actingAs($admin)
+                ->get(route('admin.qc.show', $paOrder))
+                ->assertOk()
+                ->assertSee($paOrder->pa_number);
 
-        $this->actingAs($admin)
-            ->from(route('admin.qc.index'))
-            ->post(route('admin.qc.bulk-review'), $payload + ['pa_ids' => $paOrders->pluck('id')->all()])
-            ->assertRedirect(route('admin.qc.index'))
-            ->assertSessionHasErrors('pa_ids');
-
-        $this->assertSame(0, PaOrder::query()->whereIn('id', $paOrders->pluck('id'))->where('qc_status', PaOrder::QC_STATUS_PASSED)->count());
-
-        $this->actingAs($admin)
-            ->post(route('admin.qc.bulk-review'), $payload + ['pa_ids' => $paOrders->take(2)->pluck('id')->all()])
-            ->assertRedirect(route('admin.qc.index'))
-            ->assertSessionHas('success', 'QC approve tersimpan untuk 2 PA.');
+            $this->actingAs($admin)
+                ->post(route('admin.qc.review', $paOrder), [
+                    'decision' => 'approve',
+                    'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
+                ])
+                ->assertRedirect(route('admin.qc.show', $paOrder))
+                ->assertSessionHas('success', 'PA telah lolos QC.');
+        }
 
         foreach ($paOrders->take(2) as $paOrder) {
             $this->assertDatabaseHas('pa_orders', [
@@ -385,8 +364,9 @@ class QcAndBastFlowTest extends TestCase
                 'qc_status' => PaOrder::QC_STATUS_PASSED,
             ]);
         }
-    }
 
+        $this->assertSame(PaOrder::QC_STATUS_PENDING, $paOrders[2]->fresh()->qc_status);
+    }
     public function test_admin_can_fill_formal_bast_party_details(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);

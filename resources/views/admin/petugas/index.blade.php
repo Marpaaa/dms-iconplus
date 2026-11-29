@@ -12,7 +12,7 @@
 	<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
 		<div>
 			<h2 class="text-lg font-bold text-slate-900">Petugas Operasional</h2>
-			<p class="text-sm text-slate-500">Pantau pemetaan petugas per wilayah dan kapasitas harian.</p>
+			<p class="text-sm text-slate-500">Pantau pemetaan petugas per KP dan wilayah.</p>
 		</div>
 
 		<a href="{{ route('admin.petugas.create') }}" class="inline-flex items-center rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">Tambah Petugas</a>
@@ -24,9 +24,9 @@
 				<thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
 					<tr>
 						<th class="px-5 py-3 font-medium">Nama</th>
+						<th class="px-5 py-3 font-medium">KP</th>
 						<th class="px-5 py-3 font-medium">Wilayah</th>
 						<th class="px-5 py-3 font-medium">NIP</th>
-						<th class="px-5 py-3 font-medium">Target Hari Ini</th>
 						<th class="px-5 py-3 font-medium">Status</th>
 						<th class="px-5 py-3 font-medium text-right">Aksi</th>
 					</tr>
@@ -38,9 +38,9 @@
 								<p class="font-medium text-slate-700">{{ $officer->name }}</p>
 								<p class="text-xs text-slate-400">{{ $officer->user?->email ?? '-' }}</p>
 							</td>
+							<td class="px-5 py-4 text-slate-500">{{ $officer->kantorPerwakilan?->nama ?? $officer->region?->kantorPerwakilan?->nama ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $officer->region?->kabupaten_kota ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $officer->employee_code }}</td>
-							<td class="px-5 py-4 text-slate-500">{{ $officer->daily_target }}</td>
 							<td class="px-5 py-4">
 								@if ($officer->is_active)
 									<span class="inline-flex rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-medium text-emerald-700">Aktif</span>

@@ -15,7 +15,8 @@ use App\Models\StatusLog;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Response;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class DashboardController extends Controller
 {
@@ -447,9 +448,7 @@ class DashboardController extends Controller
                     ->toArray();
 
                 $primaryRegion = $kp->regions()->orderBy('kabupaten_kota')->first();
-                $assignmentRoute = $primaryRegion
-                    ? route('admin.assignments.index', ['region_id' => $primaryRegion->id])
-                    : route('admin.assignments.index');
+                $assignmentRoute = route('admin.assignments.index', ['kantor_perwakilan_id' => $kp->id]);
 
                 $data[] = [
                     'id' => $kp->id,
@@ -473,43 +472,6 @@ class DashboardController extends Controller
                 ];
             }
 
-        }
-
-        $regions = Region::query()
-            ->areas()
-            ->whereNotNull('lat')
-            ->whereNotNull('lng')
-            ->withCount(['officers as officer_count' => fn ($query) => $query->where('is_active', true)])
-            ->orderBy('kabupaten_kota')
-            ->get();
-
-        foreach ($regions as $region) {
-            $statusCounts = $region->paOrders()
-                ->selectRaw('current_status, COUNT(*) as total')
-                ->groupBy('current_status')
-                ->pluck('total', 'current_status')
-                ->toArray();
-
-            $data[] = [
-                'id' => $region->id,
-                'kind' => 'region',
-                'name' => $region->kabupaten_kota,
-                'display_name' => $region->kabupaten_kota,
-                'lat' => (float) $region->lat,
-                'lng' => (float) $region->lng,
-                'area' => $region->kabupaten_kota . ', Jawa Barat',
-                'district' => $region->kabupaten_kota,
-                'officer_count' => (int) $region->officer_count,
-                'total_pa' => array_sum($statusCounts),
-                'assignment_route' => route('admin.assignments.index', ['region_id' => $region->id]),
-                'status' => [
-                    'UNASSIGNED' => $statusCounts[PaOrder::STATUS_UNASSIGNED] ?? 0,
-                    'ASSIGNED' => $statusCounts[PaOrder::STATUS_ASSIGNED] ?? 0,
-                    'ON_PROGRESS' => $statusCounts[PaOrder::STATUS_ON_PROGRESS] ?? 0,
-                    'KENDALA' => $statusCounts[PaOrder::STATUS_KENDALA] ?? 0,
-                    'DONE' => $statusCounts[PaOrder::STATUS_DONE] ?? 0,
-                ],
-            ];
         }
 
         return $data !== [] ? $data : $this->mapSummaryFallbackPayload();
@@ -692,26 +654,37 @@ class DashboardController extends Controller
             ->orderBy('pa_number')
             ->get();
 
-        $callback = function () use ($rows) {
-            $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['PA Number', 'Nama Pelanggan', 'Wilayah', 'Status', 'Petugas', 'Aging (hari)']);
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Data PA');
+        $sheet->fromArray(
+            ['PA Number', 'Nama Pelanggan', 'Wilayah', 'Status', 'Petugas', 'Aging (hari)'],
+            null,
+            'A1'
+        );
+        $sheet->fromArray(
+            $rows->map(fn ($pa) => [
+                $pa->pa_number,
+                $pa->customer_name,
+                $pa->region?->kabupaten_kota,
+                $pa->current_status,
+                $pa->currentOfficer?->name,
+                $pa->aging,
+            ])->all(),
+            null,
+            'A2'
+        );
+        $sheet->getStyle('1:1')->getFont()->setBold(true);
+        $sheet->freezePane('A2');
+        foreach (range('A', $sheet->getHighestDataColumn()) as $column) {
+            $sheet->getColumnDimension($column)->setAutoSize(true);
+        }
 
-            foreach ($rows as $pa) {
-                fputcsv($handle, [
-                    $pa->pa_number,
-                    $pa->customer_name,
-                    $pa->region?->kabupaten_kota,
-                    $pa->current_status,
-                    $pa->currentOfficer?->name,
-                    $pa->aging,
-                ]);
-            }
-
-            fclose($handle);
-        };
-
-        return Response::streamDownload($callback, 'laporan-pa-' . now()->format('Y-m-d') . '.csv', [
-            'Content-Type' => 'text/csv',
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, 'laporan-pa-' . now()->format('Y-m-d') . '.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 }

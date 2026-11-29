@@ -5,7 +5,6 @@
 
 use App\Http\Controllers\Admin\AssignmentController;
 use App\Http\Controllers\Admin\OfficerController;
-use App\Http\Controllers\Admin\PaUploadController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Petugas\TaskController;
 use Illuminate\Support\Facades\Route;
@@ -14,7 +13,6 @@ Route::middleware('auth')->group(function () {
 
     // ---- Admin / PIC ----
     Route::middleware('role:admin')->prefix('admin')->group(function () {
-        Route::post('/pa/upload', [PaUploadController::class, 'store']);
         Route::post('/assignments/generate', [AssignmentController::class, 'generate']);
         Route::patch('/assignments/{assignment}', [AssignmentController::class, 'update']);
         Route::resource('petugas', OfficerController::class);

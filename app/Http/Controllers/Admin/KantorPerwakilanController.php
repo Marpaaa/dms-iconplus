@@ -32,8 +32,6 @@ class KantorPerwakilanController extends Controller
             'alamat' => ['nullable', 'string', 'max:255'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'pic_nama' => ['nullable', 'string', 'max:150'],
-            'pic_unit' => ['nullable', 'string', 'max:150'],
         ]);
 
         KantorPerwakilan::create($data);
@@ -52,8 +50,6 @@ class KantorPerwakilanController extends Controller
             'alamat' => ['nullable', 'string', 'max:255'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'pic_nama' => ['nullable', 'string', 'max:150'],
-            'pic_unit' => ['nullable', 'string', 'max:150'],
         ]);
 
         $kantorPerwakilan->update($data);

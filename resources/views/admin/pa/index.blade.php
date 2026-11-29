@@ -16,10 +16,9 @@
 				<h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Master Data PA</h2>
 				<p class="mt-1 text-sm text-slate-500">{{ number_format($paOrders->total()) }} data ditemukan</p>
 			</div>
-			@can('uploadPa')
+			@can('exportReport')
 				<div class="flex flex-wrap gap-2">
-					<a href="{{ route('reports.export', request()->query()) }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Export CSV</a>
-					<a href="{{ route('admin.pa.upload') }}" class="inline-flex items-center rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Upload Data</a>
+					<a href="{{ route('reports.export', request()->query()) }}" class="inline-flex items-center rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Export Excel</a>
 				</div>
 			@endcan
 		</div>

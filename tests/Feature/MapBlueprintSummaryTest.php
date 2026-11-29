@@ -16,7 +16,7 @@ class MapBlueprintSummaryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_map_shows_all_west_java_cities_and_regencies_without_kp_records(): void
+    public function test_map_shows_only_kp_markers_without_kp_records(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
@@ -26,10 +26,13 @@ class MapBlueprintSummaryTest extends TestCase
         $markers = $response->json('data');
 
         $response->assertOk();
-        $this->assertCount(27, $markers);
-        $this->assertContains('Kab. Pangandaran', array_column($markers, 'name'));
-        $this->assertContains('Kota Depok', array_column($markers, 'name'));
-        $this->assertSame(['region'], array_values(array_unique(array_column($markers, 'kind'))));
+        // Peta hanya menampilkan KP (wilayah tergabung di dalam KP-nya).
+        // Tanpa record KP, fallback menampilkan 3 klaster KP per parent_group.
+        $this->assertCount(3, $markers);
+        $this->assertContains('KP Bandung', array_column($markers, 'name'));
+        $this->assertContains('KP Cirebon', array_column($markers, 'name'));
+        $this->assertContains('KP Tasikmalaya', array_column($markers, 'name'));
+        $this->assertSame(['cluster'], array_values(array_unique(array_column($markers, 'kind'))));
         $this->assertNotNull($markers[0]['lat']);
         $this->assertNotNull($markers[0]['lng']);
     }

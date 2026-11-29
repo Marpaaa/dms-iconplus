@@ -45,19 +45,15 @@ class PaMasterTest extends TestCase
             ->assertSee('ASSIGNED');
     }
 
-    public function test_admin_can_open_upload_page_but_petugas_cannot(): void
+    public function test_pa_master_has_no_upload_button_only_excel_export(): void
     {
         $admin = $this->userWithRole('admin');
-        $petugas = $this->userWithRole('petugas');
 
         $this->actingAs($admin)
-            ->get(route('admin.pa.upload'))
+            ->get(route('admin.pa.index'))
             ->assertOk()
-            ->assertSee('Impor Excel / CSV');
-
-        $this->actingAs($petugas)
-            ->get(route('admin.pa.upload'))
-            ->assertForbidden();
+            ->assertSee('Export Excel')
+            ->assertDontSee('Upload Data');
     }
 
     public function test_admin_can_export_filtered_pa_data(): void
@@ -77,11 +73,16 @@ class PaMasterTest extends TestCase
         $response = $this->actingAs($admin)
             ->get(route('reports.export', ['search' => 'PA-EXPORT-MATCH']))
             ->assertOk()
-            ->assertHeader('content-type', 'text/csv; charset=UTF-8');
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
 
         $content = $response->streamedContent();
-        $this->assertStringContainsString('PA-EXPORT-MATCH', $content);
-        $this->assertStringNotContainsString('PA-EXPORT-OTHER', $content);
+        $tmp = tempnam(sys_get_temp_dir(), 'pa-export') . '.xlsx';
+        file_put_contents($tmp, $content);
+        $rows = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->toArray();
+        unlink($tmp);
+        $flat = json_encode($rows);
+        $this->assertStringContainsString('PA-EXPORT-MATCH', $flat);
+        $this->assertStringNotContainsString('PA-EXPORT-OTHER', $flat);
     }
 
     private function userWithRole(string $roleName): User

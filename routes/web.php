@@ -17,7 +17,6 @@ use App\Http\Controllers\Admin\KendalaReasonController;
 use App\Http\Controllers\Admin\MonitoringController;
 use App\Http\Controllers\Admin\OfficerController;
 use App\Http\Controllers\Admin\PaOrderController;
-use App\Http\Controllers\Admin\PaUploadController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\QcController;
 use App\Http\Controllers\Admin\RegionController;
@@ -98,12 +97,6 @@ Route::middleware('auth')->group(function () {
 
     // ---- Admin / PIC ----
     Route::middleware('role:admin')->prefix('admin')->name('admin.')->group(function () {
-        Route::get('/pa/upload', [PaUploadController::class, 'create'])->name('pa.upload');
-        Route::get('/pa/upload/template', [PaUploadController::class, 'template'])->name('pa.upload.template');
-        Route::get('/pa/upload-history', [PaUploadController::class, 'history'])->name('pa.upload-history');
-        Route::get('/pa/upload-history/{uploadBatch}/errors', [PaUploadController::class, 'downloadErrors'])->name('pa.upload-history.errors');
-        Route::post('/pa/upload/preview', [PaUploadController::class, 'preview'])->name('pa.upload.preview');
-        Route::post('/pa/upload', [PaUploadController::class, 'store'])->name('pa.upload');
         Route::patch('/pa/{paOrder}/correct', [PaOrderController::class, 'correct'])->name('pa.correct');
 
         Route::resource('petugas', OfficerController::class)
@@ -134,13 +127,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/audit', [AuditLogController::class, 'index'])->name('audit.index');
 
         Route::post('/assignments/generate', [AssignmentController::class, 'generate'])->name('assignments.generate');
+        Route::post('/assignments/batch-preview', [AssignmentController::class, 'batchPreview'])->name('assignments.batch-preview');
+        Route::get('/assignments/template', [AssignmentController::class, 'template'])->name('assignments.template');
         Route::post('/assignments/{officer}/remind', [AssignmentController::class, 'remind'])->name('assignments.remind');
         Route::get('/assignments', [AssignmentController::class, 'index'])->name('assignments.index');
         Route::patch('/assignments/{assignment}', [AssignmentController::class, 'reassign'])->name('assignments.reassign');
 
         Route::get('/qc', [QcController::class, 'index'])->name('qc.index');
+        Route::get('/qc/{paOrder}', [QcController::class, 'show'])->name('qc.show');
         Route::post('/qc/{paOrder}/review', [QcController::class, 'review'])->name('qc.review');
-        Route::post('/qc/bulk-review', [QcController::class, 'bulkReview'])->name('qc.bulk-review');
 
         Route::get('/bast', [BastController::class, 'index'])->name('bast.index');
         Route::post('/bast/generate', [BastController::class, 'generate'])->name('bast.generate');

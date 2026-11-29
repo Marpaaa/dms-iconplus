@@ -70,6 +70,23 @@
 					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Group utama</label>
 					<input type="text" name="parent_group" placeholder="Contoh: Tasikmalaya" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
 				</div>
+				<div class="md:col-span-1">
+					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kantor Perwakilan (KP)</label>
+					<select name="kantor_perwakilan_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
+						<option value="">Tanpa KP</option>
+						@foreach ($kantorPerwakilan as $kp)
+							<option value="{{ $kp->id }}">{{ $kp->nama }}</option>
+						@endforeach
+					</select>
+				</div>
+				<div class="md:col-span-1">
+					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Latitude</label>
+					<input type="number" step="0.0001" name="lat" placeholder="Contoh: -7.2167" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
+				</div>
+				<div class="md:col-span-1">
+					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Longitude</label>
+					<input type="number" step="0.0001" name="lng" placeholder="Contoh: 107.9000" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
+				</div>
 				<div class="flex items-end md:col-span-1">
 					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Apakah kantor?</label>
 					<label class="flex h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
@@ -89,6 +106,7 @@
 					<thead class="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
 						<tr>
 							<th class="px-5 py-3 font-medium">Wilayah</th>
+						<th class="px-5 py-3 font-medium">KP</th>
 							<th class="px-5 py-3 font-medium">Office / Group</th>
 							<th class="px-5 py-3 font-medium text-right">Aksi</th>
 						</tr>
@@ -101,6 +119,22 @@
 									<p class="text-xs text-slate-400">{{ $region->kecamatan ?? '-' }} / {{ $region->kelurahan ?? '-' }}</p>
 									@if ($region->office_code || $region->office_name)
 										<p class="mt-1 text-[11px] text-sky-600">{{ $region->office_code ?? 'KP' }} · {{ $region->office_name ?? 'Kantor Perwakilan' }}</p>
+									@endif
+								</td>
+								<td class="px-5 py-4">
+									<form method="POST" action="{{ route('admin.regions.update', $region) }}" class="flex items-center gap-2">
+										@csrf
+										@method('PATCH')
+										<select name="kantor_perwakilan_id" class="rounded-lg border border-slate-200 px-2 py-1 text-xs">
+											<option value="">Tanpa KP</option>
+											@foreach ($kantorPerwakilan as $kp)
+												<option value="{{ $kp->id }}" @selected($region->kantor_perwakilan_id === $kp->id)>{{ $kp->nama }}</option>
+											@endforeach
+										</select>
+										<button type="submit" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">Simpan</button>
+									</form>
+									@if ($region->lat && $region->lng)
+										<p class="mt-1 text-[11px] text-slate-400">{{ $region->lat }}, {{ $region->lng }}</p>
 									@endif
 								</td>
 								<td class="px-5 py-4 text-slate-500">
@@ -123,7 +157,7 @@
 							</tr>
 						@empty
 							<tr>
-								<td colspan="3" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada wilayah terdaftar.</td>
+								<td colspan="4" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada wilayah terdaftar.</td>
 							</tr>
 						@endforelse
 					</tbody>

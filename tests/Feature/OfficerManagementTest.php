@@ -18,6 +18,7 @@ class OfficerManagementTest extends TestCase
     {
         $admin = $this->userWithRole('admin');
         $region = Region::create(['kabupaten_kota' => 'Bandung']);
+        $office = \App\Models\KantorPerwakilan::create(['nama' => 'KP Bandung', 'kode' => 'BDG']);
 
         $this->actingAs($admin)
             ->post(route('admin.petugas.store'), [
@@ -25,7 +26,7 @@ class OfficerManagementTest extends TestCase
                 'employee_code' => 'NIP-001',
                 'phone' => '081234567890',
                 'region_id' => $region->id,
-                'daily_target' => 20,
+                'kantor_perwakilan_id' => $office->id,
                 'is_active' => 1,
                 'user_email' => 'petugas.baru@idms.test',
                 'user_password' => 'password123',
@@ -38,7 +39,14 @@ class OfficerManagementTest extends TestCase
         $this->assertDatabaseHas('officers', [
             'employee_code' => 'NIP-001',
             'user_id' => $user->id,
+            'kantor_perwakilan_id' => $office->id,
         ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.petugas.index'))
+            ->assertOk()
+            ->assertSee('KP Bandung')
+            ->assertDontSee('Target Hari Ini');
     }
 
     public function test_creating_officer_requires_login_credentials(): void

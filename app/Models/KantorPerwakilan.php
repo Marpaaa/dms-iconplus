@@ -18,8 +18,6 @@ class KantorPerwakilan extends Model
         'alamat',
         'latitude',
         'longitude',
-        'pic_nama',
-        'pic_unit',
     ];
 
     protected $casts = [

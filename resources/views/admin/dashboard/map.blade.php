@@ -47,7 +47,7 @@
         <div class="flex items-center justify-between border-b border-slate-100 px-5 py-3">
             <div>
                 <h3 class="text-sm font-semibold text-slate-900">Wilayah Operasional</h3>
-                <p class="text-xs text-slate-400">Kantor, 27 wilayah administratif, petugas aktif, dan kepadatan PA.</p>
+                <p class="text-xs text-slate-400">Kantor Perwakilan, petugas aktif, dan kepadatan PA. Wilayah (kabupaten/kota) tergabung di dalam KP masing-masing.</p>
             </div>
             <span class="rounded-full bg-emerald-50 px-2.5 py-1 text-[10px] font-semibold text-emerald-700">Leaflet / OpenStreetMap</span>
         </div>
@@ -169,7 +169,7 @@
         regionLayer.addTo(map);
         heatLayer.addTo(map);
         L.control.layers(null, {
-            'Kantor & wilayah': regionLayer,
+            'Kantor Perwakilan': regionLayer,
             'Sebaran petugas aktif': officerLayer,
             'Kepadatan PA': heatLayer,
         }, { collapsed: false }).addTo(map);

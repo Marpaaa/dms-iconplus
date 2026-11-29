@@ -15,8 +15,9 @@ class GenerateAssignmentRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'kantor_perwakilan_id' => ['nullable', 'required_without:region_id', Rule::exists('kantor_perwakilan', 'id')],
-            'region_id' => ['nullable', 'required_without:kantor_perwakilan_id', 'exists:regions,id'],
+            'kantor_perwakilan_id' => ['required', Rule::exists('kantor_perwakilan', 'id')],
+            'officer_ids' => ['required', 'array', 'min:1'],
+            'officer_ids.*' => ['required', 'integer', 'exists:officers,id'],
             // FR-05: "target per petugas dapat diatur, default 20"
             'target_per_officer' => ['nullable', 'integer', 'min:1', 'max:100'],
         ];

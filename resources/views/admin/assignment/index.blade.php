@@ -3,7 +3,7 @@
 @php
 	$active = 'assignment';
 	$title = 'Auto-Assignment';
-	$subtitle = 'Pratinjau pembagian PA sebelum dikirim ke petugas';
+	$subtitle = 'Upload batch PA, pilih KP dan petugas, lalu generate tugas';
 @endphp
 
 @section('title', 'Auto-Assignment')
@@ -12,31 +12,63 @@
 	<div class="mb-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
 		<div>
 			<span class="page-kicker">Auto Assignment</span>
-			<h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Generate Tugas Hari Ini</h2>
-			<p class="mt-1 text-sm text-slate-500">Pilih wilayah dan target. Sistem memprioritaskan PA dengan tanggal paling lama.</p>
+			<h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Generate Tugas dari Batch PA</h2>
+			<p class="mt-1 text-sm text-slate-500">Upload file Excel berisi daftar PA, pilih KP, lalu pilih petugas yang akan menerima tugas.</p>
 		</div>
+		<a href="{{ route('admin.assignments.template') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Unduh Template Excel</a>
 	</div>
 
-	@if($kantorPerwakilan->isNotEmpty())
-		<form method="GET" action="{{ route('admin.assignments.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
-			<select name="kantor_perwakilan_id" required class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"><option value="">Pilih Kantor Perwakilan</option>@foreach ($kantorPerwakilan as $kp)<option value="{{ $kp->id }}" @selected($selectedKantorPerwakilan?->id === $kp->id)>{{ $kp->kode }} · {{ $kp->nama }}</option>@endforeach</select>
-	@else
-		<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Master KP belum dikonfigurasi. Gunakan wilayah sementara, atau <a class="font-semibold underline" href="{{ route('admin.kantor-perwakilan.index') }}">atur data KP</a>.</div>
-		<form method="GET" action="{{ route('admin.assignments.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
-			<select name="region_id" required class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700"><option value="">Pilih kabupaten/kota</option>@foreach ($regions as $region)<option value="{{ $region->id }}" @selected($selectedRegion?->id === $region->id)>{{ $region->kabupaten_kota }}</option>@endforeach</select>
+	@if(session('status'))
+		<div class="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('status') }}</div>
 	@endif
-		<input type="number" name="target_per_officer" min="1" max="100" value="{{ $target }}" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700" placeholder="Target per petugas">
-		<button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Tampilkan Preview</button>
-	</form>
 
-	@if ($selectedRegion || $selectedKantorPerwakilan)
-		@if($selectedKantorPerwakilan)
-			<div class="mb-4 text-sm font-semibold text-slate-700">KP: {{ $selectedKantorPerwakilan->kode }} · {{ $selectedKantorPerwakilan->nama }}</div>
-		@endif
+	@if(session('error'))
+		<div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ session('error') }}</div>
+	@endif
+
+	@if($errors->any())
+		<div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+			<ul class="list-disc pl-5">
+				@foreach($errors->all() as $error)
+					<li>{{ $error }}</li>
+				@endforeach
+			</ul>
+		</div>
+	@endif
+
+	@if($kantorPerwakilan->isEmpty())
+		<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Master KP belum dikonfigurasi. <a class="font-semibold underline" href="{{ route('admin.kantor-perwakilan.index') }}">Atur data KP</a> dulu.</div>
+	@else
+		{{-- Langkah 1: upload batch + pilih KP --}}
+		<form method="POST" action="{{ route('admin.assignments.batch-preview') }}" enctype="multipart/form-data" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
+			@csrf
+			<div>
+				<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">File Excel Batch PA</label>
+				<input type="file" name="pa_file" accept=".xlsx,.xls,.csv" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+				<p class="mt-1 text-xs text-slate-400">Kolom pertama: NO PA. <a href="{{ route('admin.assignments.template') }}" class="font-semibold text-sky-600 hover:text-sky-800">Unduh template</a></p>
+			</div>
+			<div>
+				<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kantor Perwakilan</label>
+				<select name="kantor_perwakilan_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					<option value="">Pilih Kantor Perwakilan</option>
+					@foreach ($kantorPerwakilan as $kp)
+						<option value="{{ $kp->id }}" @selected($selectedKantorPerwakilan?->id === $kp->id)>{{ $kp->kode }} · {{ $kp->nama }}</option>
+					@endforeach
+				</select>
+			</div>
+			<div class="flex items-end">
+				<button class="w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Preview Batch</button>
+			</div>
+		</form>
+	@endif
+
+	@if ($selectedKantorPerwakilan)
+		<div class="mb-4 text-sm font-semibold text-slate-700">KP: {{ $selectedKantorPerwakilan->kode }} · {{ $selectedKantorPerwakilan->nama }}</div>
+
 		<div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
 			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Petugas aktif</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $officers->count() }}</p></div>
-			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Kandidat PA</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $candidates->count() }}</p></div>
-			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Kapasitas target</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $officers->count() * $target }}</p></div>
+			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">PA dari file batch</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $batchPas->count() }}</p></div>
+			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">PA dilewati</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ count($batch['skipped'] ?? []) }}</p></div>
 		</div>
 
 		<div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
@@ -44,74 +76,86 @@
 				<div class="mb-4 flex items-center justify-between">
 					<div>
 						<h3 class="text-lg font-bold text-slate-900">Petugas &amp; Kuota</h3>
-						<p class="text-xs text-slate-400">Target dikurangi pekerjaan yang masih berjalan.</p>
+						<p class="text-xs text-slate-400">Centang petugas yang menerima tugas. Target dikurangi pekerjaan yang masih berjalan.</p>
 					</div>
 				</div>
 				<div class="space-y-3">
 					@forelse ($officers as $officer)
 						<div class="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3">
 							<div class="flex items-center justify-between gap-3">
-								<div>
-									<p class="text-sm font-semibold text-slate-800">{{ $officer->name }}</p>
-									<p class="text-xs text-slate-400">{{ $officer->employee_code }} · carry-over {{ $officer->carry_over_count }}</p>
-								</div>
+								<label class="flex items-center gap-2">
+									<input type="checkbox" name="officer_ids[]" value="{{ $officer->id }}" form="generate-form" checked class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+									<span>
+										<span class="block text-sm font-semibold text-slate-800">{{ $officer->name }}</span>
+										<span class="block text-xs text-slate-400">{{ $officer->employee_code }} · carry-over {{ $officer->carry_over_count }}</span>
+									</span>
+								</label>
 								<span class="text-sm font-bold text-sky-700">{{ max($target - $officer->carry_over_count, 0) }} slot</span>
 							</div>
 							<div class="mt-3 flex flex-wrap gap-2">
-								<button type="button" data-copy-message="📢 Tugas Deaktivasi Hari Ini\nHalo {{ $officer->name }}, terdapat {{ max($target - $officer->carry_over_count, 0) }} PA yang perlu dikerjakan hari ini.\nSilakan akses sistem PLN ICON PLUS untuk proses deaktivasi layanan ICONNET.\nTarget hari ini: {{ max($target - $officer->carry_over_count, 0) }} PA\nWilayah: {{ $selectedKantorPerwakilan?->nama ?? $selectedRegion?->kabupaten_kota ?? '-' }}\nLink: {{ url('/my/tasks') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Salin pesan WhatsApp</button>
+								<button type="button" data-copy-message="📢 Tugas Deaktivasi Hari Ini\nHalo {{ $officer->name }}, terdapat {{ max($target - $officer->carry_over_count, 0) }} PA yang perlu dikerjakan hari ini.\nSilakan akses sistem PLN ICON PLUS untuk proses deaktivasi layanan ICONNET.\nTarget hari ini: {{ max($target - $officer->carry_over_count, 0) }} PA\nWilayah: {{ $selectedKantorPerwakilan?->nama ?? '-' }}\nLink: {{ url('/my/tasks') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Salin pesan WhatsApp</button>
 								<form method="POST" action="{{ route('admin.assignments.remind', $officer) }}" class="inline-block">
 									@csrf
-									@if($selectedKantorPerwakilan)
-										<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
-									@else
-										<input type="hidden" name="region_id" value="{{ $selectedRegion->id }}">
-									@endif
+									<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
 									<input type="hidden" name="target_per_officer" value="{{ $target }}">
 									<button type="submit" class="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Kirim reminder</button>
 								</form>
 							</div>
 						</div>
 					@empty
-						<p class="text-sm text-slate-400">Tidak ada petugas aktif di wilayah ini.</p>
+						<p class="text-sm text-slate-400">Tidak ada petugas aktif di KP ini.</p>
 					@endforelse
 				</div>
 			</section>
 
 			<section class="page-panel p-5">
 				<div class="mb-4">
-					<h3 class="text-lg font-bold text-slate-900">Kandidat PA Tertua</h3>
-					<p class="text-xs text-slate-400">Menampilkan maksimal 100 kandidat untuk preview.</p>
+					<h3 class="text-lg font-bold text-slate-900">PA dari File Batch</h3>
+					<p class="text-xs text-slate-400">Hanya PA UNASSIGNED di KP ini yang bisa dibagikan.</p>
 				</div>
-				<div class="max-h-80 space-y-2 overflow-y-auto">
-					@forelse ($candidates as $pa)
-						<div class="flex items-center justify-between border-b border-slate-100 pb-2 text-sm">
-							<div>
-								<p class="font-semibold text-slate-700">{{ $pa->pa_number }}</p>
-								<p class="text-xs text-slate-400">{{ $pa->region?->kecamatan ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</p>
+				@if ($batchPas->isEmpty() && empty($batch['skipped']))
+					<p class="text-sm text-slate-400">Belum ada file batch. Upload file Excel di atas untuk melihat daftar PA.</p>
+				@else
+					<div class="max-h-80 space-y-2 overflow-y-auto">
+						@forelse ($batchPas as $pa)
+							<div class="flex items-center justify-between border-b border-slate-100 pb-2 text-sm">
+								<div>
+									<p class="font-semibold text-slate-700">{{ $pa->pa_number }}</p>
+									<p class="text-xs text-slate-400">{{ $pa->region?->kabupaten_kota ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</p>
+								</div>
+								<span class="text-xs font-semibold text-slate-500">{{ $pa->aging }} hari</span>
 							</div>
-							<span class="text-xs font-semibold text-slate-500">{{ $pa->aging }} hari</span>
+						@empty
+							<p class="text-sm text-slate-400">Tidak ada PA yang siap dibagikan dari file ini.</p>
+						@endforelse
+					</div>
+					@if (! empty($batch['skipped']))
+						<div class="mt-4">
+							<h4 class="text-sm font-semibold text-slate-700">Dilewati ({{ count($batch['skipped']) }})</h4>
+							<div class="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-slate-500">
+								@foreach ($batch['skipped'] as $skip)
+									<p><span class="font-semibold text-slate-700">{{ $skip['pa_number'] }}</span> — {{ $skip['alasan'] }}</p>
+								@endforeach
+							</div>
 						</div>
-					@empty
-						<p class="text-sm text-slate-400">Tidak ada PA UNASSIGNED di wilayah ini.</p>
-					@endforelse
-				</div>
+					@endif
+				@endif
 			</section>
 		</div>
 
-		<form method="POST" action="{{ route('admin.assignments.generate') }}" class="mt-5 rounded-2xl border border-sky-200 bg-sky-50 p-5">
+		<form id="generate-form" method="POST" action="{{ route('admin.assignments.generate') }}" class="mt-5 rounded-2xl border border-sky-200 bg-sky-50 p-5">
 			@csrf
-			@if($selectedKantorPerwakilan)
-				<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
-			@else
-				<input type="hidden" name="region_id" value="{{ $selectedRegion->id }}">
-			@endif
-			<input type="hidden" name="target_per_officer" value="{{ $target }}">
+			<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<div>
 					<h3 class="font-bold text-sky-900">Konfirmasi pembagian</h3>
-					<p class="text-sm text-sky-700">{{ $candidates->count() }} kandidat akan diproses sesuai kuota petugas aktif di {{ $selectedKantorPerwakilan?->nama ?? $selectedRegion->kabupaten_kota }}.</p>
+					<p class="text-sm text-sky-700">{{ $batchPas->count() }} PA dari file batch akan dibagikan ke petugas yang dicentang di {{ $selectedKantorPerwakilan->nama }}.</p>
 				</div>
-				<button class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700" onclick="return confirm('Generate assignment untuk wilayah ini sekarang?')">Generate Tugas</button>
+				<div class="flex items-center gap-2">
+					<label class="text-xs font-semibold text-sky-800">Target / petugas</label>
+					<input type="number" name="target_per_officer" min="1" max="100" value="{{ $target }}" class="w-20 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm text-slate-700">
+					<button class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700" onclick="return confirm('Generate assignment untuk batch ini sekarang?')">Generate Tugas</button>
+				</div>
 			</div>
 		</form>
 	@endif

@@ -29,14 +29,6 @@
                     <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kode KP</label>
                     <input type="text" name="kode" maxlength="30" pattern="[A-Za-z0-9_-]+" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm uppercase text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="TSM" required>
                 </div>
-                <div>
-                    <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">PIC</label>
-                    <input type="text" name="pic_nama" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="Yuniar">
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Unit PIC</label>
-                    <input type="text" name="pic_unit" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="Inventory KP Tasikmalaya">
-                </div>
                 <div class="md:col-span-2">
                     <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Alamat</label>
                     <input type="text" name="alamat" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="Jl. ...">
@@ -60,7 +52,6 @@
                     <thead class="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
                         <tr>
                             <th class="px-5 py-3 font-medium">KP</th>
-                            <th class="px-5 py-3 font-medium">PIC</th>
                             <th class="px-5 py-3 font-medium">Lokasi</th>
                             <th class="px-5 py-3 font-medium text-right">Aksi</th>
                         </tr>
@@ -79,10 +70,6 @@
                                     <p class="font-semibold text-slate-800">{{ $kp->nama }}</p>
                                     <p class="text-xs text-slate-400">{{ $kp->alamat ?? '-' }}</p>
                                 </td>
-                                <td class="px-5 py-4 text-slate-600">
-                                    <div>{{ $kp->pic_nama ?? '-' }}</div>
-                                    <div class="text-xs text-slate-400">{{ $kp->pic_unit ?? '-' }}</div>
-                                </td>
                                 <td class="px-5 py-4 text-slate-500">
                                     <div>{{ $kp->latitude ?? '-' }} / {{ $kp->longitude ?? '-' }}</div>
                                     <div class="text-xs text-slate-400">{{ $kp->regions_count ?? 0 }} wilayah · {{ $kp->officers_count ?? 0 }} petugas</div>
@@ -97,7 +84,7 @@
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="4" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada Kantor Perwakilan.</td>
+                                <td colspan="3" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada Kantor Perwakilan.</td>
                             </tr>
                         @endforelse
                     </tbody>

@@ -16,7 +16,7 @@ class OfficerController extends Controller
     {
         $this->authorize('viewAny', Officer::class);
 
-        $officers = Officer::with('region')
+        $officers = Officer::with(['region', 'kantorPerwakilan'])
             ->withCount(['currentPaOrders as active_task_count' => function ($q) {
                 $q->whereIn('current_status', ['ASSIGNED', 'ON_PROGRESS']);
             }])
@@ -61,7 +61,7 @@ class OfficerController extends Controller
                 'name' => $data['name'],
                 'phone' => $data['phone'] ?? null,
                 'region_id' => $data['region_id'],
-                'daily_target' => $data['daily_target'] ?? 20,
+                'kantor_perwakilan_id' => $data['kantor_perwakilan_id'] ?? null,
                 'is_active' => $data['is_active'] ?? true,
             ]);
         });
@@ -87,7 +87,7 @@ class OfficerController extends Controller
             'employee_code' => $data['employee_code'],
             'phone' => $data['phone'] ?? null,
             'region_id' => $data['region_id'],
-            'daily_target' => $data['daily_target'] ?? $officer->daily_target,
+            'kantor_perwakilan_id' => $data['kantor_perwakilan_id'] ?? $officer->kantor_perwakilan_id,
             'is_active' => $data['is_active'] ?? $officer->is_active,
         ]);
 

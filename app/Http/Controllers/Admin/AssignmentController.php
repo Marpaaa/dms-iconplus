@@ -11,7 +11,12 @@ use App\Models\PaOrder;
 use App\Models\Region;
 use App\Services\WhatsappReminderService;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class AssignmentController extends Controller
 {
@@ -20,26 +25,12 @@ class AssignmentController extends Controller
         $this->authorize('generateAssignment');
 
         $kantorPerwakilan = KantorPerwakilan::orderBy('nama')->get();
-        $regions = Region::query()
-            ->whereNull('kecamatan')
-            ->whereNull('kelurahan')
-            ->orderBy('kabupaten_kota')
-            ->get()
-            ->unique('kabupaten_kota')
-            ->values();
         $selectedKantorPerwakilan = $request->filled('kantor_perwakilan_id')
             ? $kantorPerwakilan->firstWhere('id', $request->integer('kantor_perwakilan_id'))
             : null;
-        $selectedRegion = $request->filled('region_id')
-            ? Region::find($request->integer('region_id'))
-            : null;
-
-        if ($selectedKantorPerwakilan && ! $request->filled('region_id')) {
-            $selectedRegion = null;
-        }
         $target = max(1, min($request->integer('target_per_officer') ?: 20, 100));
         $officers = collect();
-        $candidates = collect();
+        $batch = session('assignment_batch');
 
         if ($selectedKantorPerwakilan) {
             $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
@@ -55,105 +46,196 @@ class AssignmentController extends Controller
                     ->whereIn('current_status', [PaOrder::STATUS_ASSIGNED, PaOrder::STATUS_ON_PROGRESS])])
                 ->orderBy('name')
                 ->get();
+        }
 
-            $candidates = PaOrder::with('region')
-                ->where('current_status', PaOrder::STATUS_UNASSIGNED)
-                ->where(function ($query) use ($selectedKantorPerwakilan, $regionIds) {
-                    $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id);
-                    if ($regionIds !== []) {
-                        $query->orWhereIn('region_id', $regionIds);
-                    }
-                })
-                ->orderBy('pa_date')
-                ->limit(100)
-                ->get();
-        } elseif ($selectedRegion) {
-            $officers = Officer::query()
-                ->whereHas('region', fn ($query) => $query->where('kabupaten_kota', $selectedRegion->kabupaten_kota))
-                ->where('is_active', true)
-                ->withCount(['currentPaOrders as carry_over_count' => function ($query) {
-                    $query->whereIn('current_status', [PaOrder::STATUS_ASSIGNED, PaOrder::STATUS_ON_PROGRESS]);
-                }])
-                ->orderBy('name')
-                ->get();
-
-            $candidates = PaOrder::with(['region'])
-                ->whereHas('region', fn ($query) => $query->where('kabupaten_kota', $selectedRegion->kabupaten_kota))
-                ->where('current_status', PaOrder::STATUS_UNASSIGNED)
-                ->orderBy('pa_date')
-                ->limit(100)
+        $batchPas = collect();
+        if ($batch && $selectedKantorPerwakilan && (int) $batch['kantor_perwakilan_id'] === $selectedKantorPerwakilan->id) {
+            $batchPas = PaOrder::with('region')
+                ->whereIn('id', $batch['pa_ids'])
+                ->orderBy('pa_number')
                 ->get();
         }
 
         return view('admin.assignment.index', compact(
-            'regions', 'kantorPerwakilan', 'selectedKantorPerwakilan', 'selectedRegion', 'target', 'officers', 'candidates'
+            'kantorPerwakilan', 'selectedKantorPerwakilan', 'target', 'officers', 'batch', 'batchPas'
         ));
     }
 
     /**
-     * FR-05 + Blueprint 11.1: Generate assignment harian.
-     *
-     * CATATAN / ASUMSI: skema `regions` menyimpan baris granular
-     * (kabupaten_kota + kecamatan + kelurahan sekaligus), sedangkan
-     * `officers.region_id` diasumsikan menunjuk ke baris "level
-     * kabupaten/kota" (kecamatan & kelurahan null) yang mewakili area
-     * kerja petugas secara umum. Supaya petugas di baris kab/kota itu
-     * bisa menerima PA yang region_id-nya adalah baris kecamatan/kelurahan
-     * SPESIFIK, pencocokan wilayah di bawah ini dilakukan lewat kolom
-     * kabupaten_kota yang sama -- bukan lewat region_id yang identik.
-     * Kalau ternyata skema wilayah di project kamu beda, sesuaikan method
-     * resolvePaCandidates() di bawah.
+     * Template Excel batch PA (kolom pertama wajib: NO PA).
+     * Admin tinggal isi, lalu upload di halaman Auto-Assignment.
+     */
+    public function template()
+    {
+        $this->authorize('generateAssignment');
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Batch PA');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'CATATAN']], null, 'A1');
+        $sheet->getStyle('1:1')->getFont()->setBold(true);
+        $sheet->freezePane('A2');
+        foreach (['A', 'B', 'C'] as $column) {
+            $sheet->getColumnDimension($column)->setAutoSize(true);
+        }
+
+        $petunjuk = $spreadsheet->createSheet();
+        $petunjuk->setTitle('Petunjuk');
+        $petunjuk->fromArray([
+            ['Cara pakai template ini'],
+            ['1. Isi kolom NO PA dengan nomor PA yang mau dibagikan ke petugas.'],
+            ['2. Kolom ID PELANGGAN dan CATATAN boleh dikosongkan.'],
+            ['3. Satu baris = satu PA.'],
+            ['4. Upload file ini di halaman Auto-Assignment, pilih KP, lalu pilih petugas.'],
+            ['5. Hanya PA berstatus UNASSIGNED di KP yang dipilih yang bisa dibagikan.'],
+            ['6. PA yang tidak ditemukan, sudah ditugaskan, atau di luar KP akan dilewati dan dilaporkan.'],
+        ], null, 'A1');
+        $petunjuk->getColumnDimension('A')->setAutoSize(true);
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, 'template-batch-pa.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
+     * Langkah 1 alur baru: upload file Excel batch PA + pilih KP.
+     * File dibaca, nomor PA dicocokkan ke Master Data PA, hasilnya
+     * disimpan di session untuk langkah generate.
+     */
+    public function batchPreview(Request $request)
+    {
+        $this->authorize('generateAssignment');
+
+        $data = $request->validate([
+            'kantor_perwakilan_id' => ['required', 'exists:kantor_perwakilan,id'],
+            'pa_file' => ['required', 'file', 'extensions:xlsx,xls,csv', 'max:2048'],
+        ]);
+
+        $office = KantorPerwakilan::findOrFail($data['kantor_perwakilan_id']);
+
+        try {
+            $paNumbers = $this->readPaNumbersFromFile($request->file('pa_file'));
+        } catch (\Throwable) {
+            return back()->withErrors([
+                'pa_file' => 'File tidak bisa dibaca sebagai Excel/CSV. Pakai template Excel yang sudah disediakan.',
+            ]);
+        }
+
+        if ($paNumbers === []) {
+            return back()->withErrors([
+                'pa_file' => 'File tidak berisi nomor PA. Pakai template Excel (kolom pertama: NO PA).',
+            ]);
+        }
+
+        $regionIds = $office->regions()->pluck('regions.id')->all();
+        $lookupNumbers = array_values(array_unique(array_merge(
+            $paNumbers,
+            array_map(fn ($number) => mb_strtoupper($number), $paNumbers)
+        )));
+        $orders = PaOrder::with('region')
+            ->whereIn('pa_number', $lookupNumbers)
+            ->get()
+            ->keyBy(fn (PaOrder $pa) => mb_strtoupper(trim($pa->pa_number)));
+
+        $paIds = [];
+        $skipped = [];
+        $seen = [];
+        foreach ($paNumbers as $number) {
+            $key = mb_strtoupper(trim($number));
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+
+            $pa = $orders->get($key);
+
+            if (! $pa) {
+                $skipped[] = ['pa_number' => $number, 'alasan' => 'Tidak ditemukan di Master Data PA'];
+                continue;
+            }
+
+            $inScope = (int) $pa->kantor_perwakilan_id === $office->id
+                || in_array($pa->region_id, $regionIds, true);
+
+            if (! $inScope) {
+                $skipped[] = ['pa_number' => $number, 'alasan' => 'Di luar wilayah ' . $office->nama];
+                continue;
+            }
+
+            if ($pa->current_status !== PaOrder::STATUS_UNASSIGNED) {
+                $skipped[] = ['pa_number' => $number, 'alasan' => 'Sudah ' . $pa->current_status];
+                continue;
+            }
+
+            $paIds[] = $pa->id;
+        }
+
+        session(['assignment_batch' => [
+            'kantor_perwakilan_id' => $office->id,
+            'pa_ids' => $paIds,
+            'skipped' => $skipped,
+        ]]);
+
+        return redirect()
+            ->route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id])
+            ->with('status', count($paIds) . ' PA siap dibagikan, ' . count($skipped) . ' dilewati. Pilih petugas lalu Generate Tugas.');
+    }
+
+    /**
+     * Langkah 2 alur baru: bagikan PA dari file batch ke petugas
+     * yang dipilih, round-robin dengan kuota target per petugas
+     * (target dikurangi pekerjaan yang masih berjalan).
      */
     public function generate(GenerateAssignmentRequest $request)
     {
         $data = $request->validated();
         $target = $request->targetPerOfficer();
-        $office = isset($data['kantor_perwakilan_id'])
-            ? KantorPerwakilan::findOrFail($data['kantor_perwakilan_id'])
-            : null;
-        $baseRegion = isset($data['region_id'])
-            ? Region::findOrFail($data['region_id'])
-            : null;
+        $office = KantorPerwakilan::findOrFail($data['kantor_perwakilan_id']);
+        $batch = session('assignment_batch');
 
-        $result = DB::transaction(fn () => $this->runGenerate($baseRegion, $target, $office));
-
-        if ($result['officers_count'] === 0) {
+        if (! $batch || (int) ($batch['kantor_perwakilan_id'] ?? 0) !== $office->id || empty($batch['pa_ids'])) {
             return back()->withErrors([
-                $office ? 'kantor_perwakilan_id' : 'region_id' => 'Tidak ada petugas aktif terdaftar di KP/wilayah ini.',
+                'pa_file' => 'Batch PA belum di-upload atau sudah kedaluwarsa. Upload ulang file Excel batch-nya.',
             ]);
         }
 
-        $scopeName = $office?->nama ?? $baseRegion?->kabupaten_kota ?? 'wilayah';
-
-        return back()->with(
-            'status',
-            "{$result['assigned']} PA berhasil dibagikan ke {$result['officers_count']} petugas aktif di {$scopeName}."
-        );
-    }
-
-    private function runGenerate(?Region $baseRegion, int $target, ?KantorPerwakilan $office = null): array
-    {
-        $regionIds = $office?->regions()->pluck('regions.id')->all() ?? [];
+        $regionIds = $office->regions()->pluck('regions.id')->all();
         $officers = Officer::query()
-            ->when($office, function ($query) use ($office, $regionIds) {
-                $query->where(function ($query) use ($office, $regionIds) {
-                    $query->where('kantor_perwakilan_id', $office->id);
-                    if ($regionIds !== []) {
-                        $query->orWhereIn('region_id', $regionIds);
-                    }
-                });
-            }, function ($query) use ($baseRegion) {
-                $query->whereHas('region', fn ($regionQuery) => $regionQuery->where('kabupaten_kota', $baseRegion->kabupaten_kota));
-            })
+            ->whereIn('id', $data['officer_ids'])
             ->where('is_active', true)
-            ->orderBy('id')
+            ->where(function ($query) use ($office, $regionIds) {
+                $query->where('kantor_perwakilan_id', $office->id);
+                if ($regionIds !== []) {
+                    $query->orWhereIn('region_id', $regionIds);
+                }
+            })
+            ->orderBy('name')
             ->get();
 
         if ($officers->isEmpty()) {
-            return ['assigned' => 0, 'officers_count' => 0];
+            return back()->withErrors([
+                'officer_ids' => 'Tidak ada petugas aktif yang dipilih di ' . $office->nama . '.',
+            ]);
         }
 
-        // Langkah 2-3: carry-over dan kuota baru per petugas
+        $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids'], $target));
+        session()->forget('assignment_batch');
+
+        $message = "{$result['assigned']} PA berhasil dibagikan ke {$result['officers_count']} petugas di {$office->nama}.";
+
+        if ($result['skipped'] > 0) {
+            $message .= " {$result['skipped']} PA dilewati (kuota petugas habis atau PA sudah tidak UNASSIGNED saat diproses).";
+        }
+
+        return back()->with('status', $message);
+    }
+
+    private function runBatchGenerate(Collection $officers, array $paIds, int $target): array
+    {
         $carryOverCounts = PaOrder::whereIn('current_officer_id', $officers->pluck('id'))
             ->whereIn('current_status', [PaOrder::STATUS_ASSIGNED, PaOrder::STATUS_ON_PROGRESS])
             ->selectRaw('current_officer_id, COUNT(*) as total')
@@ -166,89 +248,68 @@ class AssignmentController extends Controller
             $quotas[$officer->id] = max($target - $carryOver, 0);
         }
 
-        // Langkah 4: kandidat PA UNASSIGNED di wilayah yang sama, aging
-        // tertinggi dulu (pa_date paling lama = paling lama menunggu),
-        // dikelompokkan per kecamatan+kelurahan untuk efisiensi rute.
-        $candidates = $this->resolvePaCandidates($baseRegion, $office, $regionIds);
-
-        $groups = $candidates
-            ->groupBy(fn (PaOrder $pa) => ($pa->region?->kecamatan ?? '-') . '|' . ($pa->region?->kelurahan ?? '-'))
-            ->map(fn ($group) => $group->values());
-
-        $groupKeys = $groups->keys()->values();
-
-        if ($groupKeys->isEmpty()) {
-            return ['assigned' => 0, 'officers_count' => $officers->count()];
-        }
-
-        $pointers = $groupKeys->mapWithKeys(fn ($key) => [$key => 0]);
-        $officerIds = $officers->pluck('id')->values();
+        $candidates = PaOrder::query()
+            ->whereIn('id', $paIds)
+            ->where('current_status', PaOrder::STATUS_UNASSIGNED)
+            ->orderBy('pa_number')
+            ->get();
 
         $totalAssigned = 0;
+        $officerIds = $officers->pluck('id')->values();
         $officerIndex = 0;
-        $groupIndex = 0;
-        $remainingGroups = $groupKeys->count();
 
-        // Langkah 5: round-robin petugas x kelompok wilayah sampai kuota
-        // habis atau PA UNASSIGNED habis.
-        while (array_sum($quotas) > 0 && $remainingGroups > 0) {
-            $officerId = $officerIds[$officerIndex % $officerIds->count()];
+        foreach ($candidates as $pa) {
+            $tries = 0;
 
-            if ($quotas[$officerId] > 0) {
-                $groupKey = $groupKeys[$groupIndex % $groupKeys->count()];
-                $pointer = $pointers[$groupKey];
-                $group = $groups[$groupKey];
+            while ($tries < $officerIds->count()) {
+                $officerId = $officerIds[$officerIndex % $officerIds->count()];
+                $officerIndex++;
+                $tries++;
 
-                if ($pointer < $group->count()) {
-                    $pa = $group[$pointer];
-                    $pointers[$groupKey] = $pointer + 1;
-
+                if ($quotas[$officerId] > 0) {
                     $this->assignOnePa($pa, $officerId);
-
                     $quotas[$officerId]--;
                     $totalAssigned++;
-
-                    if ($pointers[$groupKey] >= $group->count()) {
-                        $remainingGroups--;
-                    }
+                    break;
                 }
-            }
-
-            $officerIndex++;
-            $groupIndex++;
-
-            // safety valve: hindari infinite loop kalau semua grup terpakai
-            // tapi sisa quota belum 0 karena grup lebih sedikit dari petugas
-            if ($officerIndex > 100000) {
-                break;
             }
         }
 
-        return ['assigned' => $totalAssigned, 'officers_count' => $officers->count()];
+        return [
+            'assigned' => $totalAssigned,
+            'officers_count' => $officers->count(),
+            'skipped' => count($paIds) - $totalAssigned,
+        ];
     }
 
-    private function resolvePaCandidates(?Region $baseRegion, ?KantorPerwakilan $office = null, array $regionIds = [])
+    private function readPaNumbersFromFile(UploadedFile $file): array
     {
-        return PaOrder::query()
-            ->when($office, function ($query) use ($office, $regionIds) {
-                $query->where(function ($query) use ($office, $regionIds) {
-                    $query->where('kantor_perwakilan_id', $office->id);
-                    if ($regionIds !== []) {
-                        $query->orWhereIn('region_id', $regionIds);
-                    }
-                });
-            }, function ($query) use ($baseRegion) {
-                $query->whereHas('region', fn ($regionQuery) => $regionQuery->where('kabupaten_kota', $baseRegion->kabupaten_kota));
-            })
-            ->where('current_status', PaOrder::STATUS_UNASSIGNED)
-            ->orderBy('pa_date') // aging tertinggi dulu = pa_date paling lama
-            ->with('region')
-            ->get();
+        $spreadsheet = IOFactory::load($file->getRealPath());
+        $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+
+        $numbers = [];
+        foreach ($rows as $row) {
+            $value = trim((string) ($row[0] ?? ''));
+
+            if ($value === '') {
+                continue;
+            }
+
+            $lower = mb_strtolower($value);
+
+            if (in_array($lower, ['no pa', 'no. pa', 'pa_number', 'pa number'], true)) {
+                continue;
+            }
+
+            $numbers[] = $value;
+        }
+
+        return $numbers;
     }
 
     private function assignOnePa(PaOrder $pa, int $officerId): void
     {
-        // Langkah 6: simpan ke assignments, ubah status, catat status_logs
+        // Simpan ke assignments, ubah status, catat status_logs
         $pa->update([
             'current_status' => PaOrder::STATUS_ASSIGNED,
             'current_officer_id' => $officerId,
@@ -260,7 +321,7 @@ class AssignmentController extends Controller
             'officer_id' => $officerId,
             'assign_date' => now()->toDateString(),
             'assigned_by' => auth()->id(),
-            'source' => 'auto',
+            'source' => 'manual',
         ]);
 
         $pa->statusLogs()->create([
