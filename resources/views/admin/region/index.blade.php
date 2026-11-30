@@ -49,14 +49,6 @@
 					<input type="text" name="kelurahan" placeholder="Contoh: Indihiang" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
 				</div>
 				<div class="md:col-span-1">
-					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kode KP</label>
-					<input type="text" name="office_code" placeholder="Contoh: KP-TSM" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
-				</div>
-				<div class="md:col-span-2">
-					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Nama Kantor Perwakilan</label>
-					<input type="text" name="office_name" placeholder="Contoh: Kantor Perwakilan Tasikmalaya" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
-				</div>
-				<div class="md:col-span-1">
 					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Level</label>
 					<select name="level" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
 						<option value="">Pilih level</option>
@@ -91,7 +83,7 @@
 						<tr>
 							<th class="px-5 py-3 font-medium">Wilayah</th>
 						<th class="px-5 py-3 font-medium">KP</th>
-							<th class="px-5 py-3 font-medium">Office / Group</th>
+							<th class="px-5 py-3 font-medium">Group</th>
 							<th class="px-5 py-3 font-medium text-right">Aksi</th>
 						</tr>
 					</thead>
@@ -101,9 +93,6 @@
 								<td class="px-5 py-4">
 									<p class="font-semibold text-slate-800">{{ $region->kabupaten_kota }}</p>
 									<p class="text-xs text-slate-400">{{ $region->kecamatan ?? '-' }} / {{ $region->kelurahan ?? '-' }}</p>
-									@if ($region->office_code || $region->office_name)
-										<p class="mt-1 text-[11px] text-sky-600">{{ $region->office_code ?? 'KP' }} · {{ $region->office_name ?? 'Kantor Perwakilan' }}</p>
-									@endif
 								</td>
 								<td class="px-5 py-4">
 									<form method="POST" action="{{ route('admin.regions.update', $region) }}" class="flex items-center gap-2">
@@ -117,13 +106,10 @@
 										</select>
 										<button type="submit" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">Simpan</button>
 									</form>
-									@if ($region->lat && $region->lng)
-										<p class="mt-1 text-[11px] text-slate-400">{{ $region->lat }}, {{ $region->lng }}</p>
-									@endif
 								</td>
 								<td class="px-5 py-4 text-slate-500">
 									<div class="flex flex-col gap-1">
-										<span>{{ $region->office_name ?? $region->parent_group ?? '-' }}</span>
+										<span>{{ $region->parent_group ?? '-' }}</span>
 										@if ($region->level)
 											<span class="text-[11px] uppercase tracking-[0.12em] text-slate-400">{{ $region->level }}</span>
 										@endif
