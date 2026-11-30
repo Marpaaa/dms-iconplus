@@ -163,13 +163,16 @@
 				<input type="search" name="q" value="{{ $search }}" placeholder="Cari No PA / ID Pelanggan / Nama..." class="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 				<select name="sort" onchange="this.form.submit()" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					<option value="tertua" @selected($sort === 'tertua')>PA tertua</option>
-					<option value="terdekat" @selected($sort === 'terdekat')>Terdekat dari KP</option>
+					<option value="rute" @selected($sort === 'rute')>Rute terdekat</option>
 				</select>
 				<button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Cari</button>
 				@if ($search !== '' || $sort !== 'tertua')
 					<a href="{{ route('admin.assignments.index', ['kantor_perwakilan_id' => $selectedKantorPerwakilan->id]) }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reset</a>
 				@endif
 			</form>
+			@if ($sort === 'rute')
+				<p class="mb-4 text-xs text-slate-400">Diurutkan sebagai rute: berangkat dari kantor KP, lalu ke PA terdekat berikutnya — supaya alamat yang dikunjungi berurutan dan berdekatan.</p>
+			@endif
 			@if ($unassignedPas->isEmpty())
 				<p class="text-sm text-slate-400">Tidak ada PA yang belum ditugaskan di KP ini{{ $search !== '' ? ' untuk pencarian "' . $search . '"' : '' }}.</p>
 			@else
@@ -184,8 +187,8 @@
 								</span>
 							</label>
 							<span class="shrink-0 text-xs font-semibold text-slate-500">
-									@if ($sort === 'terdekat')
-										{{ $pa->jarak_km !== null ? '±' . number_format($pa->jarak_km, 1, ',', '.') . ' km dari KP' : 'Tanpa koordinat' }}
+									@if ($sort === 'rute')
+										{{ $pa->jarak_km !== null ? '±' . number_format($pa->jarak_km, 1, ',', '.') . ' km ' . (($pa->jarak_dari_kp ?? false) ? 'dari KP' : 'dari PA sebelumnya') : 'Tanpa koordinat' }}
 									@else
 										{{ $pa->aging }} hari
 									@endif

@@ -60,7 +60,7 @@ class AssignmentController extends Controller
         $unassignedTotal = 0;
         $search = trim((string) $request->string('q'));
         $sort = $request->string('sort')->toString();
-        if (! in_array($sort, ['tertua', 'terdekat'], true)) {
+        if (! in_array($sort, ['tertua', 'rute'], true)) {
             $sort = 'tertua';
         }
         if ($selectedKantorPerwakilan) {
@@ -89,16 +89,38 @@ class AssignmentController extends Controller
             $unassignedTotal = (clone $unassignedQuery)->count();
             $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')->limit(100)->get();
 
-            // Urutan Terdekat dari KP: jarak haversine dari koordinat
-            // kantor KP ke koordinat PA. PA tanpa koordinat ditaruh
-            // paling akhir. Koordinat PA diisi dari halaman detail PA.
-            if ($sort === 'terdekat') {
+            // Urutan Rute terdekat: greedy nearest-neighbor. Berangkat
+            // dari kantor KP, lalu tiap PA berikutnya adalah PA yang
+            // paling dekat dengan PA sebelumnya, supaya petugas
+            // mengunjungi alamat yang berdekatan secara berurutan dan
+            // tidak bolak-balik. PA tanpa koordinat ditaruh paling
+            // akhir. Kalau KP tidak punya koordinat, urutan tetap
+            // seperti semula (pa_date). Koordinat PA diisi dari
+            // halaman detail PA.
+            if ($sort === 'rute') {
                 $kpLatitude = $selectedKantorPerwakilan->latitude;
                 $kpLongitude = $selectedKantorPerwakilan->longitude;
-                foreach ($unassignedPas as $pa) {
-                    $pa->jarak_km = $this->haversineKm($kpLatitude, $kpLongitude, $pa->latitude, $pa->longitude);
+                if (is_numeric($kpLatitude) && is_numeric($kpLongitude)) {
+                    $denganKoordinat = $unassignedPas->filter(fn ($pa) => is_numeric($pa->latitude) && is_numeric($pa->longitude));
+                    $tanpaKoordinat = $unassignedPas->reject(fn ($pa) => is_numeric($pa->latitude) && is_numeric($pa->longitude));
+                    $rute = collect();
+                    $latSaatIni = (float) $kpLatitude;
+                    $lngSaatIni = (float) $kpLongitude;
+                    $sisa = $denganKoordinat->values();
+                    while ($sisa->isNotEmpty()) {
+                        $terdekat = $sisa->sortBy(fn ($pa) => $this->haversineKm($latSaatIni, $lngSaatIni, $pa->latitude, $pa->longitude))->first();
+                        $terdekat->jarak_km = $this->haversineKm($latSaatIni, $lngSaatIni, $terdekat->latitude, $terdekat->longitude);
+                        $terdekat->jarak_dari_kp = $rute->isEmpty();
+                        $latSaatIni = (float) $terdekat->latitude;
+                        $lngSaatIni = (float) $terdekat->longitude;
+                        $rute->push($terdekat);
+                        $sisa = $sisa->reject(fn ($pa) => $pa->id === $terdekat->id)->values();
+                    }
+                    foreach ($tanpaKoordinat as $pa) {
+                        $pa->jarak_km = null;
+                    }
+                    $unassignedPas = $rute->concat($tanpaKoordinat)->values();
                 }
-                $unassignedPas = $unassignedPas->sortBy(fn ($pa) => $pa->jarak_km ?? INF)->values();
             }
         }
 

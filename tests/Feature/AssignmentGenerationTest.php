@@ -451,53 +451,67 @@ class AssignmentGenerationTest extends TestCase
             'to_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
     }
-    public function test_unassigned_list_can_be_sorted_by_distance_from_kp(): void
+    public function test_unassigned_list_can_be_sorted_as_a_route_from_kp(): void
     {
         $admin = $this->adminUser();
         $office = KantorPerwakilan::create([
             'nama' => 'KP Bandung',
             'kode' => 'BDG',
-            'latitude' => -6.9175,
-            'longitude' => 107.6191,
+            'latitude' => 0,
+            'longitude' => 0,
         ]);
         $bandung = Region::create([
             'kabupaten_kota' => 'Kota Bandung',
             'kantor_perwakilan_id' => $office->id,
         ]);
 
-        // PA jauh dibuat LEBIH TUA supaya urutan default (tertua) menaruhnya duluan.
+        // Jarak dari KP: A = 2, C = 2,5, B = 3,6 — jadi urutan jarak
+        // murni dari KP adalah A, C, B. Tapi rute greedy berangkat
+        // dari KP ke A, lalu dari A ke B (3) lebih dekat daripada ke
+        // C (3,2), jadi urutan rute adalah A, B, C.
+        // pa_date dibuat supaya urutan default (tertua) adalah C, B, A.
         PaOrder::factory()->create([
-            'pa_number' => 'PA-JAUH-001',
+            'pa_number' => 'PA-C',
             'region_id' => $bandung->id,
             'kantor_perwakilan_id' => $office->id,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
             'pa_date' => now()->subDays(20)->toDateString(),
-            'latitude' => -6.7063,
-            'longitude' => 108.5570,
+            'latitude' => 0,
+            'longitude' => 2.5,
         ]);
         PaOrder::factory()->create([
-            'pa_number' => 'PA-DEKAT-001',
+            'pa_number' => 'PA-B',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'pa_date' => now()->subDays(10)->toDateString(),
+            'latitude' => 2,
+            'longitude' => 3,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-A',
             'region_id' => $bandung->id,
             'kantor_perwakilan_id' => $office->id,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
             'pa_date' => now()->subDays(2)->toDateString(),
-            'latitude' => -6.9200,
-            'longitude' => 107.6200,
+            'latitude' => 2,
+            'longitude' => 0,
         ]);
 
         $this->actingAs($admin)
             ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
             ->assertOk()
-            ->assertSeeInOrder(['PA-JAUH-001', 'PA-DEKAT-001']);
+            ->assertSeeInOrder(['PA-C', 'PA-B', 'PA-A']);
 
         $this->actingAs($admin)
-            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'terdekat']))
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'rute']))
             ->assertOk()
-            ->assertSeeInOrder(['PA-DEKAT-001', 'PA-JAUH-001'])
-            ->assertSee('km dari KP');
+            ->assertSeeInOrder(['PA-A', 'PA-B', 'PA-C'])
+            ->assertSee('km dari KP')
+            ->assertSee('km dari PA sebelumnya');
     }
 
-    public function test_unassigned_list_places_pa_without_coordinates_last_when_sorted_by_distance(): void
+    public function test_unassigned_list_places_pa_without_coordinates_last_when_sorted_as_a_route(): void
     {
         $admin = $this->adminUser();
         $office = KantorPerwakilan::create([
@@ -531,7 +545,7 @@ class AssignmentGenerationTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'terdekat']))
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'rute']))
             ->assertOk()
             ->assertSeeInOrder(['PA-DEKAT-002', 'PA-TANPA-KOORD'])
             ->assertSee('Tanpa koordinat');
