@@ -88,6 +88,17 @@
                     <h3 class="text-lg font-bold text-slate-900">Bukti Foto</h3>
                     <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500">{{ $paOrder->evidences->count() }} foto</span>
                 </div>
+                @php $missingEvidence = $paOrder->missingRequiredEvidence(); @endphp
+                @if(! empty($missingEvidence))
+                    <div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                        <p class="font-bold">Foto wajib belum lengkap — Approve tidak bisa dilakukan:</p>
+                        <ul class="mt-1 list-disc pl-5">
+                            @foreach($missingEvidence as $label)
+                                <li>{{ $label }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
                 @if($paOrder->evidences->isNotEmpty())
                     <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                         @foreach($paOrder->evidences as $evidence)

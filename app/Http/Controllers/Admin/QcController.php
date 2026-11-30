@@ -102,6 +102,26 @@ class QcController extends Controller
             ]);
         }
 
+        if ($validated['decision'] === 'approve') {
+            if ($failedChecks !== []) {
+                $failedLabels = collect($failedChecks)
+                    ->map(fn ($key) => PaOrder::blueprintQcChecklist()[$key] ?? $key)
+                    ->all();
+
+                return back()->withErrors([
+                    'qc_checks' => 'Checklist berikut belum lolos: ' . implode(', ', $failedLabels) . '. Semua kategori harus lolos sebelum Approve.',
+                ]);
+            }
+
+            $missingEvidence = $paOrder->missingRequiredEvidence();
+
+            if ($missingEvidence !== []) {
+                return back()->withErrors([
+                    'evidences' => 'Foto wajib berikut belum ada: ' . implode(', ', $missingEvidence) . '. Approve tidak bisa dilanjutkan sebelum foto diunggah.',
+                ]);
+            }
+        }
+
         if ($validated['decision'] === 'reject' && blank($validated['reason_id'] ?? null)) {
             return back()->withErrors([
                 'reason_id' => 'Alasan penolakan wajib diisi saat QC ditolak.',

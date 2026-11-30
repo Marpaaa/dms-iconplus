@@ -212,6 +212,50 @@ class PaOrder extends Model
         return true;
     }
 
+    /**
+     * Bukti foto wajib dari alur penyelesaian tugas petugas
+     * (Petugas\TaskController::stepEvidence): tiap langkah wajib
+     * mengunggah foto sebelum lanjut.
+     *
+     * @return array<string, string> type evidence => label
+     */
+    public static function requiredEvidenceLabels(): array
+    {
+        return [
+            'k3_awal' => 'Foto K3 awal',
+            'ont_depan' => 'Foto ONT tampak depan',
+            'ont_belakang_sn' => 'Foto ONT belakang (SN)',
+            'fat_terdekat' => 'Foto FAT terdekat',
+            'k3_akhir' => 'Foto K3 akhir',
+            'ba_pengambilan_perangkat' => 'BA Pengambilan Perangkat',
+            'kwh_meter' => 'Foto KWH meter',
+        ];
+    }
+
+    /**
+     * Foto wajib yang belum ada evidencenya di PA ini.
+     * Foto KWH meter hanya wajib kalau kwh_status = ADA.
+     *
+     * @return array<string, string> type evidence => label
+     */
+    public function missingRequiredEvidence(): array
+    {
+        $types = $this->evidences()->pluck('type')->all();
+        $missing = [];
+
+        foreach (self::requiredEvidenceLabels() as $type => $label) {
+            if ($type === 'kwh_meter' && $this->kwh_status !== 'ADA') {
+                continue;
+            }
+
+            if (! in_array($type, $types, true)) {
+                $missing[$type] = $label;
+            }
+        }
+
+        return $missing;
+    }
+
     public function region(): BelongsTo
     {
         return $this->belongsTo(Region::class);

@@ -756,7 +756,7 @@ class PetugasHistoryTest extends TestCase
             ->assertSessionHasErrors('step_number');
     }
 
-    public function test_admin_can_approve_qc_despite_unreadable_sn_check(): void
+    public function test_qc_approval_blocked_when_sn_check_fails_after_ont_photos_uploaded(): void
     {
         Storage::fake('public');
         $adminRole = Role::query()->create(['name' => 'admin']);
@@ -801,6 +801,8 @@ class PetugasHistoryTest extends TestCase
         ]);
 
         $this->actingAs($admin)
+            ->from(route('admin.qc.show', $paOrder))
+            ->followingRedirects()
             ->post(route('admin.qc.review', $paOrder), [
                 'decision' => 'approve',
                 'reason_id' => $reason->id,
@@ -809,16 +811,17 @@ class PetugasHistoryTest extends TestCase
                     ['sn_ont' => '0'],
                 ),
             ])
-            ->assertRedirect();
+            ->assertOk()
+            ->assertSee('Checklist berikut belum lolos')
+            ->assertSee('SN ONT terbaca');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
-            'qc_status' => PaOrder::QC_STATUS_PASSED,
-            'current_status' => PaOrder::QC_STATUS_PASSED,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
+            'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
         ]);
-        $this->assertDatabaseHas('status_logs', [
+        $this->assertDatabaseMissing('status_logs', [
             'pa_id' => $paOrder->id,
-            'from_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
             'to_status' => PaOrder::QC_STATUS_PASSED,
         ]);
     }

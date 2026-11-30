@@ -90,7 +90,7 @@ class BlueprintQcChecklistTest extends TestCase
         $this->assertNotNull($paOrder->fresh()->qc_checklist);
     }
 
-    public function test_admin_can_approve_qc_when_photo_readability_check_is_marked_failed(): void
+    public function test_qc_approval_is_blocked_when_a_checklist_item_fails(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
@@ -103,9 +103,108 @@ class BlueprintQcChecklistTest extends TestCase
         $checks['sn_ont'] = false;
 
         $this->actingAs($admin)
+            ->from(route('admin.qc.show', $paOrder))
+            ->followingRedirects()
             ->post(route('admin.qc.review', $paOrder), [
                 'decision' => 'approve',
                 'qc_checks' => $checks,
+            ])
+            ->assertOk()
+            ->assertSee('Checklist berikut belum lolos')
+            ->assertSee('SN ONT terbaca');
+
+        $this->assertDatabaseHas('pa_orders', [
+            'id' => $paOrder->id,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
+            'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+        ]);
+    }
+
+    public function test_qc_approval_is_blocked_when_required_photos_are_missing(): void
+    {
+        $adminRole = Role::firstOrCreate(['name' => 'admin']);
+        $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
+        $paOrder = PaOrder::factory()->create([
+            'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
+        ]);
+
+        Evidence::create([
+            'pa_id' => $paOrder->id,
+            'type' => 'k3_awal',
+            'file_path' => "evidence/{$paOrder->pa_number}/k3_awal.jpg",
+            'uploaded_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.qc.show', $paOrder))
+            ->assertOk()
+            ->assertSee('Foto wajib belum lengkap')
+            ->assertSee('Foto ONT tampak depan');
+
+        $this->actingAs($admin)
+            ->from(route('admin.qc.show', $paOrder))
+            ->followingRedirects()
+            ->post(route('admin.qc.review', $paOrder), [
+                'decision' => 'approve',
+                'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
+            ])
+            ->assertOk()
+            ->assertSee('Foto wajib berikut belum ada')
+            ->assertSee('Foto ONT tampak depan');
+
+        $this->assertDatabaseHas('pa_orders', [
+            'id' => $paOrder->id,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
+            'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+        ]);
+    }
+
+    public function test_qc_approval_requires_kwh_photo_when_kwh_status_is_ada(): void
+    {
+        $adminRole = Role::firstOrCreate(['name' => 'admin']);
+        $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
+        $paOrder = PaOrder::factory()->create([
+            'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
+            'kwh_status' => 'ADA',
+        ]);
+
+        foreach (['k3_awal', 'ont_depan', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
+            Evidence::create([
+                'pa_id' => $paOrder->id,
+                'type' => $type,
+                'file_path' => "evidence/{$paOrder->pa_number}/{$type}.jpg",
+                'uploaded_by' => $admin->id,
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->from(route('admin.qc.show', $paOrder))
+            ->followingRedirects()
+            ->post(route('admin.qc.review', $paOrder), [
+                'decision' => 'approve',
+                'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
+            ])
+            ->assertOk()
+            ->assertSee('Foto KWH meter');
+
+        $this->assertDatabaseHas('pa_orders', [
+            'id' => $paOrder->id,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
+        ]);
+
+        Evidence::create([
+            'pa_id' => $paOrder->id,
+            'type' => 'kwh_meter',
+            'file_path' => "evidence/{$paOrder->pa_number}/kwh_meter.jpg",
+            'uploaded_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.qc.review', $paOrder), [
+                'decision' => 'approve',
+                'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
             ])
             ->assertRedirect(route('admin.qc.show', $paOrder))
             ->assertSessionHas('success', 'PA telah lolos QC.');
@@ -113,9 +212,7 @@ class BlueprintQcChecklistTest extends TestCase
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
             'qc_status' => PaOrder::QC_STATUS_PASSED,
-            'current_status' => PaOrder::QC_STATUS_PASSED,
         ]);
-        $this->assertFalse($paOrder->fresh()->qc_checklist['sn_ont']);
     }
 
     public function test_qc_index_searches_by_customer_id_and_show_renders_detail(): void
@@ -147,7 +244,6 @@ class BlueprintQcChecklistTest extends TestCase
             ->assertDontSee('QC massal');
 
         $checks = array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true);
-        $checks['sn_ont'] = false;
 
         $this->actingAs($admin)
             ->get(route('admin.qc.show', $paOrder))
@@ -155,7 +251,8 @@ class BlueprintQcChecklistTest extends TestCase
             ->assertSee('PA-QC-SEARCH-001')
             ->assertSee('CUST-SEARCH-001')
             ->assertSee('Bukti Foto')
-            ->assertSee('A. K3 awal');
+            ->assertSee('A. K3 awal')
+            ->assertDontSee('Foto wajib belum lengkap');
 
         $this->actingAs($admin)
             ->post(route('admin.qc.review', $paOrder), [
@@ -170,7 +267,7 @@ class BlueprintQcChecklistTest extends TestCase
             'qc_status' => PaOrder::QC_STATUS_PASSED,
             'current_status' => PaOrder::QC_STATUS_PASSED,
         ]);
-        $this->assertFalse($paOrder->fresh()->qc_checklist['sn_ont']);
+        $this->assertTrue($paOrder->fresh()->qc_checklist['sn_ont']);
     }
     public function test_qc_index_shows_search_form_without_bulk_list(): void
     {
