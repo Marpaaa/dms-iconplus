@@ -53,10 +53,12 @@ class AssignmentController extends Controller
                 ->get();
         }
 
-        // Daftar PA yang belum ditugaskan di KP ini (di luar file batch pun
-        // ikut tampil) supaya admin bisa melihat antrean yang tersisa.
+        // Daftar PA yang belum ditugaskan di KP ini, bisa dicari dan
+        // dicentang untuk ditambahkan ke batch. PA yang sudah masuk
+        // batch tidak tampil lagi di daftar ini.
         $unassignedPas = collect();
         $unassignedTotal = 0;
+        $search = trim((string) $request->string('q'));
         if ($selectedKantorPerwakilan) {
             $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
             $unassignedQuery = PaOrder::with('region')
@@ -67,13 +69,26 @@ class AssignmentController extends Controller
                         $query->orWhereIn('region_id', $regionIds);
                     }
                 });
+
+            if ($batch && (int) ($batch['kantor_perwakilan_id'] ?? 0) === $selectedKantorPerwakilan->id && ! empty($batch['pa_ids'])) {
+                $unassignedQuery->whereNotIn('id', $batch['pa_ids']);
+            }
+
+            if ($search !== '') {
+                $unassignedQuery->where(function ($query) use ($search) {
+                    $query->where('pa_number', 'like', "%{$search}%")
+                        ->orWhere('customer_id', 'like', "%{$search}%")
+                        ->orWhere('customer_name', 'like', "%{$search}%");
+                });
+            }
+
             $unassignedTotal = (clone $unassignedQuery)->count();
             $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')->limit(100)->get();
         }
 
         return view('admin.assignment.index', compact(
             'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas',
-            'unassignedPas', 'unassignedTotal'
+            'unassignedPas', 'unassignedTotal', 'search'
         ));
     }
 
@@ -230,6 +245,70 @@ class AssignmentController extends Controller
             ->with('status', $status);
     }
 
+    /**
+     * Tambah PA dari daftar unassigned ke batch: admin pilih KP dulu,
+     * cari PA-nya, centang, lalu PA itu masuk ke batch dan siap
+     * dibagikan saat Generate Tugas. Hanya PA UNASSIGNED di KP yang
+     * dipilih yang bisa ditambahkan; tanpa upload file pun bisa.
+     */
+    public function addToBatch(Request $request)
+    {
+        $this->authorize('generateAssignment');
+
+        $data = $request->validate([
+            'kantor_perwakilan_id' => ['required', 'exists:kantor_perwakilan,id'],
+            'pa_ids' => ['required', 'array', 'min:1'],
+            'pa_ids.*' => ['required', 'integer', 'exists:pa_orders,id'],
+        ]);
+
+        $office = KantorPerwakilan::findOrFail($data['kantor_perwakilan_id']);
+        $regionIds = $office->regions()->pluck('regions.id')->all();
+        $batch = session('assignment_batch');
+
+        // Batch yang masih aktif untuk KP lain diganti dengan batch KP ini.
+        $replaced = $batch && (int) ($batch['kantor_perwakilan_id'] ?? 0) !== $office->id;
+        $paIds = $replaced ? [] : (array) ($batch['pa_ids'] ?? []);
+        $skipped = $replaced ? [] : (array) ($batch['skipped'] ?? []);
+
+        $added = 0;
+        $notAdded = 0;
+        foreach ($data['pa_ids'] as $paId) {
+            if (in_array($paId, $paIds, true)) {
+                continue;
+            }
+
+            $pa = PaOrder::find($paId);
+            $inScope = $pa && ((int) $pa->kantor_perwakilan_id === $office->id
+                || in_array($pa->region_id, $regionIds, true));
+
+            if (! $pa || $pa->current_status !== PaOrder::STATUS_UNASSIGNED || ! $inScope) {
+                $notAdded++;
+                continue;
+            }
+
+            $paIds[] = $pa->id;
+            $added++;
+        }
+
+        session(['assignment_batch' => [
+            'kantor_perwakilan_id' => $office->id,
+            'pa_ids' => $paIds,
+            'skipped' => $skipped,
+            'created_count' => $replaced ? 0 : (int) ($batch['created_count'] ?? 0),
+        ]]);
+
+        $message = $added . ' PA ditambahkan ke batch.';
+        if ($replaced) {
+            $message .= ' Batch KP sebelumnya diganti.';
+        }
+        if ($notAdded > 0) {
+            $message .= ' ' . $notAdded . ' PA dilewati (sudah tidak UNASSIGNED atau di luar ' . $office->nama . ').';
+        }
+
+        return redirect()
+            ->route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id])
+            ->with('status', $message);
+    }
     /**
      * Langkah 2 alur baru: bagikan PA dari file batch ke petugas
      * yang dipilih, round-robin tanpa batas kuota — semua PA di

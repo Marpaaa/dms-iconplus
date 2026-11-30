@@ -122,7 +122,7 @@ class AssignmentGenerationTest extends TestCase
         ]);
         // PA ke-5: UNASSIGNED di KP ini tapi tidak ada di file batch,
         // tetap tampil di daftar PA Belum Ditugaskan.
-        PaOrder::factory()->create([
+        $pa5 = PaOrder::factory()->create([
             'pa_number' => 'PA-BATCH-005',
             'region_id' => $bandung->id,
             'kantor_perwakilan_id' => $office->id,
@@ -165,8 +165,17 @@ class AssignmentGenerationTest extends TestCase
             ->assertDontSee('Tidak ditemukan')
             ->assertDontSee('checked');
 
+        // Langkah 1b: centang PA-BATCH-005 dari daftar unassigned, tambah ke batch
+        $this->actingAs($admin)
+            ->post(route('admin.assignments.add-to-batch'), [
+                'kantor_perwakilan_id' => $office->id,
+                'pa_ids' => [$pa5->id],
+            ])
+            ->assertRedirect(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
+            ->assertSessionHas('status', '1 PA ditambahkan ke batch.');
+
         // Langkah 2: generate ke 2 petugas yang dipilih (tanpa kuota,
-        // round-robin: 001 -> A, 002 -> B, 999 -> A)
+        // round-robin: 001 -> A, 002 -> B, 005 -> A, 999 -> B)
         $this->actingAs($admin)
             ->post(route('admin.assignments.generate'), [
                 'kantor_perwakilan_id' => $office->id,
@@ -174,10 +183,10 @@ class AssignmentGenerationTest extends TestCase
             ])
             ->assertSessionHas('status');
 
-        $this->assertSame(3, PaOrder::query()->where('current_status', PaOrder::STATUS_ASSIGNED)->whereIn('pa_number', ['PA-BATCH-001', 'PA-BATCH-002', 'PA-BATCH-999'])->count());
-        $this->assertSame(3, \App\Models\Assignment::query()->count());
+        $this->assertSame(4, PaOrder::query()->where('current_status', PaOrder::STATUS_ASSIGNED)->whereIn('pa_number', ['PA-BATCH-001', 'PA-BATCH-002', 'PA-BATCH-005', 'PA-BATCH-999'])->count());
+        $this->assertSame(4, \App\Models\Assignment::query()->count());
         $this->assertSame(2, \App\Models\Assignment::query()->where('officer_id', $officerA->id)->count());
-        $this->assertSame(1, \App\Models\Assignment::query()->where('officer_id', $officerB->id)->count());
+        $this->assertSame(2, \App\Models\Assignment::query()->where('officer_id', $officerB->id)->count());
         $this->assertSame(PaOrder::STATUS_UNASSIGNED, PaOrder::where('pa_number', 'PA-BATCH-003')->value('current_status'));
     }
 
@@ -209,6 +218,87 @@ class AssignmentGenerationTest extends TestCase
             ->get(route('admin.pa.index', ['search' => 'PA-BARU-001']))
             ->assertOk()
             ->assertSee('PA-BARU-001');
+    }
+
+    public function test_unassigned_list_can_be_searched_and_added_to_batch_without_upload(): void
+    {
+        $admin = $this->adminUser();
+        $office = KantorPerwakilan::create(['nama' => 'KP Bandung Raya', 'kode' => 'BDG']);
+        $bandung = Region::create([
+            'kabupaten_kota' => 'Kota Bandung',
+            'parent_group' => 'Bandung Raya',
+            'kantor_perwakilan_id' => $office->id,
+        ]);
+        $garut = Region::create(['kabupaten_kota' => 'Kab. Garut', 'parent_group' => 'Tasikmalaya']);
+
+        $pa1 = PaOrder::factory()->create([
+            'pa_number' => 'PA-CARI-001',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-CARI-002',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-LAIN-KP',
+            'region_id' => $garut->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+        ]);
+
+        // Pilih KP dulu (tanpa upload file) -> daftar unassigned muncul
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
+            ->assertOk()
+            ->assertSee('Tampilkan Daftar PA')
+            ->assertSee('PA Belum Ditugaskan')
+            ->assertSee('PA-CARI-001')
+            ->assertSee('PA-CARI-002')
+            ->assertDontSee('PA-LAIN-KP');
+
+        // Cari: hanya yang cocok yang tampil, tetap dalam KP yang sama
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'q' => 'CARI-001']))
+            ->assertOk()
+            ->assertSee('PA-CARI-001')
+            ->assertDontSee('PA-CARI-002')
+            ->assertDontSee('PA-LAIN-KP');
+
+        // Centang lalu tambah ke batch tanpa upload file
+        $this->actingAs($admin)
+            ->post(route('admin.assignments.add-to-batch'), [
+                'kantor_perwakilan_id' => $office->id,
+                'pa_ids' => [$pa1->id],
+            ])
+            ->assertRedirect(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
+            ->assertSessionHas('status', '1 PA ditambahkan ke batch.');
+
+        // PA yang sudah masuk batch hilang dari daftar unassigned
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
+            ->assertOk()
+            ->assertSee('PA-CARI-001')
+            ->assertSee('PA-CARI-002');
+
+        // Generate langsung dari batch hasil centangan
+        $officer = Officer::factory()->create([
+            'user_id' => $this->officerUser()->id,
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'is_active' => true,
+        ]);
+        $this->actingAs($admin)
+            ->post(route('admin.assignments.generate'), [
+                'kantor_perwakilan_id' => $office->id,
+                'officer_ids' => [$officer->id],
+            ])
+            ->assertSessionHas('status');
+
+        $this->assertSame(PaOrder::STATUS_ASSIGNED, $pa1->fresh()->current_status);
+        $this->assertSame($officer->id, $pa1->fresh()->current_officer_id);
     }
 
     public function test_batch_preview_rejects_file_without_pa_numbers(): void

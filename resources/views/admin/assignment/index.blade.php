@@ -13,7 +13,7 @@
 		<div>
 			<span class="page-kicker">Auto Assignment</span>
 			<h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Generate Tugas dari Batch PA</h2>
-			<p class="mt-1 text-sm text-slate-500">Upload file Excel berisi daftar PA, pilih KP, lalu pilih petugas yang akan menerima tugas.</p>
+			<p class="mt-1 text-sm text-slate-500">Pilih KP untuk melihat daftar PA yang belum ditugaskan, centang yang mau dibagikan, lalu pilih petugas. Bisa juga upload file Excel batch.</p>
 		</div>
 		<a href="{{ route('admin.assignments.template') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Unduh Template Excel</a>
 	</div>
@@ -36,6 +36,19 @@
 		</div>
 	@endif
 
+	{{-- Pilih KP dulu untuk melihat daftar PA unassigned (tanpa upload file) --}}
+	<form method="GET" action="{{ route('admin.assignments.index') }}" class="page-panel mb-5 flex flex-wrap items-end gap-3 p-4">
+		<div class="min-w-[240px] flex-1">
+			<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kantor Perwakilan</label>
+			<select name="kantor_perwakilan_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+				<option value="">Pilih Kantor Perwakilan</option>
+				@foreach ($kantorPerwakilan as $kp)
+					<option value="{{ $kp->id }}" @selected($selectedKantorPerwakilan?->id === $kp->id)>{{ $kp->kode }} · {{ $kp->nama }}</option>
+				@endforeach
+			</select>
+		</div>
+		<button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Tampilkan Daftar PA</button>
+	</form>
 	@if($kantorPerwakilan->isEmpty())
 		<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Master KP belum dikonfigurasi. <a class="font-semibold underline" href="{{ route('admin.kantor-perwakilan.index') }}">Atur data KP</a> dulu.</div>
 	@else
@@ -113,7 +126,7 @@
 					<p class="text-xs text-slate-400">PA baru dari file langsung masuk Master PA. Hanya PA UNASSIGNED di KP ini yang bisa dibagikan.</p>
 				</div>
 				@if ($batchPas->isEmpty() && empty($batch['skipped']))
-					<p class="text-sm text-slate-400">Belum ada file batch. Upload file Excel di atas untuk melihat daftar PA.</p>
+					<p class="text-sm text-slate-400">Belum ada PA di batch. Upload file Excel di atas, atau centang PA dari daftar di bawah.</p>
 				@else
 					<div class="max-h-80 space-y-2 overflow-y-auto">
 						@forelse ($batchPas as $pa)
@@ -142,34 +155,52 @@
 			</section>
 		</div>
 
-		{{-- Daftar PA yang belum ditugaskan di KP ini --}}
+		{{-- Daftar PA yang belum ditugaskan di KP ini: cari, centang, tambah ke batch --}}
 		<section class="page-panel mt-5 p-5">
 			<div class="mb-4 flex items-center justify-between gap-3">
 				<div>
 					<h3 class="text-lg font-bold text-slate-900">PA Belum Ditugaskan</h3>
-					<p class="text-xs text-slate-400">Semua PA berstatus UNASSIGNED di {{ $selectedKantorPerwakilan->nama }} — termasuk yang tidak ada di file batch.</p>
+					<p class="text-xs text-slate-400">Hanya PA di {{ $selectedKantorPerwakilan->nama }}. Centang yang mau dibagikan, lalu pencet Tambah ke Batch.</p>
 				</div>
 				<span class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ $unassignedTotal }} PA</span>
 			</div>
+			<form method="GET" action="{{ route('admin.assignments.index') }}" class="mb-4 flex flex-wrap gap-2">
+				<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
+				<input type="search" name="q" value="{{ $search }}" placeholder="Cari No PA / ID Pelanggan / Nama..." class="min-w-[240px] flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+				<button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Cari</button>
+				@if ($search !== '')
+					<a href="{{ route('admin.assignments.index', ['kantor_perwakilan_id' => $selectedKantorPerwakilan->id]) }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reset</a>
+				@endif
+			</form>
 			@if ($unassignedPas->isEmpty())
-				<p class="text-sm text-slate-400">Tidak ada PA yang belum ditugaskan di KP ini.</p>
+				<p class="text-sm text-slate-400">Tidak ada PA yang belum ditugaskan di KP ini{{ $search !== '' ? ' untuk pencarian "' . $search . '"' : '' }}.</p>
 			@else
 				<div class="max-h-80 space-y-2 overflow-y-auto">
 					@foreach ($unassignedPas as $pa)
-						<div class="flex items-center justify-between border-b border-slate-100 pb-2 text-sm">
-							<div>
-								<p class="font-semibold text-slate-700">{{ $pa->pa_number }}</p>
-								<p class="text-xs text-slate-400">{{ $pa->region?->kabupaten_kota ?? '-' }} · {{ $pa->customer_id ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</p>
-							</div>
-							<span class="text-xs font-semibold text-slate-500">{{ $pa->aging }} hari</span>
+						<div class="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 text-sm">
+							<label class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+								<input type="checkbox" name="pa_ids[]" value="{{ $pa->id }}" form="add-to-batch-form" class="h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+								<span class="min-w-0">
+									<span class="block truncate font-semibold text-slate-700">{{ $pa->pa_number }}</span>
+									<span class="block truncate text-xs text-slate-400">{{ $pa->region?->kabupaten_kota ?? '-' }} · {{ $pa->customer_id ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</span>
+								</span>
+							</label>
+							<span class="shrink-0 text-xs font-semibold text-slate-500">{{ $pa->aging }} hari</span>
 						</div>
 					@endforeach
 				</div>
 				@if ($unassignedTotal > $unassignedPas->count())
 					<p class="mt-3 text-xs text-slate-400">Menampilkan {{ $unassignedPas->count() }} dari {{ $unassignedTotal }} PA.</p>
 				@endif
+				<form id="add-to-batch-form" method="POST" action="{{ route('admin.assignments.add-to-batch') }}" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4">
+					@csrf
+					<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
+					<p class="text-sm text-sky-800">PA yang dicentang akan masuk ke batch dan siap dibagikan saat Generate Tugas.</p>
+					<button class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Tambah ke Batch</button>
+				</form>
 			@endif
 		</section>
+		@if ($batchPas->isNotEmpty())
 		<form id="generate-form" method="POST" action="{{ route('admin.assignments.generate') }}" class="mt-5 rounded-2xl border border-sky-200 bg-sky-50 p-5">
 			@csrf
 			<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
@@ -183,6 +214,7 @@
 				</div>
 			</div>
 		</form>
+		@endif
 	@endif
 @endsection
 
