@@ -6,7 +6,6 @@ use App\Models\KendalaReason;
 use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\Region;
-use App\Models\UploadBatch;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -35,7 +34,6 @@ class PaOrderFactory extends Factory
             'completed_at' => null,
             'kendala_reason_id' => null,
             'notes' => null,
-            'batch_id' => UploadBatch::inRandomOrder()->value('id'),
         ];
     }
 

@@ -22,8 +22,6 @@ class FatSplitterBlueprintTest extends TestCase
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Soreang',
             'kelurahan' => 'Soreang',
-            'parent_group' => 'Bandung',
-            'office_name' => 'Kantor Perwakilan Bandung',
         ]);
 
         $this->actingAs($admin)

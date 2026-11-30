@@ -31,7 +31,6 @@ class BlueprintBastFormalTemplateTest extends TestCase
             'kabupaten_kota' => 'Tasikmalaya',
             'kecamatan' => 'Cipedes',
             'kelurahan' => 'Indihiang',
-            'parent_group' => 'Tasikmalaya',
         ]);
 
         $admin = \App\Models\User::factory()->create();
@@ -85,7 +84,6 @@ class BlueprintBastFormalTemplateTest extends TestCase
         $region = Region::create([
             'kabupaten_kota' => 'Tasikmalaya',
             'kantor_perwakilan_id' => $kp->id,
-            'parent_group' => 'Tasikmalaya',
         ]);
         PaOrder::factory()->create([
             'pa_number' => 'PA-BAST-KP-PIC',

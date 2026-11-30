@@ -197,8 +197,8 @@ class TaskController extends Controller
             return ['lat' => (float) $task->latitude, 'lng' => (float) $task->longitude];
         }
 
-        if ($task->region && is_numeric($task->region->lat) && is_numeric($task->region->lng)) {
-            return ['lat' => (float) $task->region->lat, 'lng' => (float) $task->region->lng];
+        if ($task->kantorPerwakilan && is_numeric($task->kantorPerwakilan->latitude) && is_numeric($task->kantorPerwakilan->longitude)) {
+            return ['lat' => (float) $task->kantorPerwakilan->latitude, 'lng' => (float) $task->kantorPerwakilan->longitude];
         }
 
         if ($task->currentOfficer && $task->currentOfficer->kantorPerwakilan && is_numeric($task->currentOfficer->kantorPerwakilan->latitude) && is_numeric($task->currentOfficer->kantorPerwakilan->longitude)) {

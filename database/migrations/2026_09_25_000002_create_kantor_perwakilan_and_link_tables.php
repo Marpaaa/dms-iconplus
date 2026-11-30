@@ -22,7 +22,7 @@ return new class extends Migration
         });
 
         Schema::table('regions', function (Blueprint $table) {
-            $table->foreignId('kantor_perwakilan_id')->nullable()->after('parent_group')->constrained('kantor_perwakilan')->nullOnDelete();
+            $table->foreignId('kantor_perwakilan_id')->nullable()->after('kelurahan')->constrained('kantor_perwakilan')->nullOnDelete();
             $table->index('kantor_perwakilan_id');
         });
 

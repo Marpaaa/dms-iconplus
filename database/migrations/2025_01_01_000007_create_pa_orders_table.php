@@ -26,7 +26,6 @@ return new class extends Migration
             $table->timestamp('completed_at')->nullable();
             $table->foreignId('kendala_reason_id')->nullable()->constrained('kendala_reasons')->nullOnDelete();
             $table->text('notes')->nullable();
-            $table->foreignId('batch_id')->nullable()->constrained('upload_batches')->nullOnDelete();
             $table->timestamps();
 
             $table->index('current_status');

@@ -22,6 +22,7 @@ class RegionOfficeHierarchyTest extends TestCase
         $this->seed(RegionSeeder::class);
 
         $this->assertSame(27, Region::query()->count());
+        $this->assertSame(3, KantorPerwakilan::query()->count());
         $this->assertDatabaseHas('regions', ['kabupaten_kota' => 'Kab. Pangandaran']);
         $this->assertDatabaseHas('regions', ['kabupaten_kota' => 'Kota Depok']);
         $this->assertDatabaseHas('regions', ['kabupaten_kota' => 'Kab. Bekasi']);
@@ -62,15 +63,17 @@ class RegionOfficeHierarchyTest extends TestCase
             ],
         ];
 
-        foreach ($expectedGroups as $parentGroup => $expectedRegions) {
+        foreach ($expectedGroups as $kpName => $expectedRegions) {
+            $kp = KantorPerwakilan::where('nama', $kpName)->firstOrFail();
+
             $this->assertSame(
                 $expectedRegions,
-                Region::where('parent_group', $parentGroup)->orderBy('kabupaten_kota')->pluck('kabupaten_kota')->all()
+                Region::where('kantor_perwakilan_id', $kp->id)->orderBy('kabupaten_kota')->pluck('kabupaten_kota')->all()
             );
         }
     }
 
-    public function test_region_seeder_corrects_existing_kp_groups_without_changing_region_links(): void
+    public function test_region_seeder_corrects_existing_kp_link_without_changing_region(): void
     {
         $office = KantorPerwakilan::create([
             'nama' => 'KP Karawang',
@@ -78,14 +81,15 @@ class RegionOfficeHierarchyTest extends TestCase
         ]);
         $region = Region::create([
             'kabupaten_kota' => 'Kab. Karawang',
-            'parent_group' => 'Purwasuka',
             'kantor_perwakilan_id' => $office->id,
         ]);
 
         $this->seed(RegionSeeder::class);
 
-        $this->assertSame('KP Bandung', $region->fresh()->parent_group);
-        $this->assertSame($office->id, $region->fresh()->kantor_perwakilan_id);
+        $this->assertSame(
+            KantorPerwakilan::where('nama', 'KP Bandung')->value('id'),
+            $region->fresh()->kantor_perwakilan_id
+        );
     }
 
     public function test_demo_kp_seeder_consolidates_legacy_dummy_offices_and_preserves_pa_links(): void
@@ -113,7 +117,6 @@ class RegionOfficeHierarchyTest extends TestCase
             $legacyPaIds[] = PaOrder::factory()->create([
                 'region_id' => $region->id,
                 'kantor_perwakilan_id' => $office->id,
-                'batch_id' => null,
             ])->id;
         }
 
@@ -148,48 +151,28 @@ class RegionOfficeHierarchyTest extends TestCase
             ->assertJsonCount(3, 'clusters');
     }
 
-    public function test_region_can_store_office_hierarchy_metadata(): void
+    public function test_region_stores_kecamatan_kelurahan_within_kp(): void
     {
-        $adminRole = Role::firstOrCreate(['name' => 'admin']);
-
-        $admin = User::factory()->create([
-            'role_id' => $adminRole->id,
-            'is_active' => true,
+        $kp = KantorPerwakilan::create([
+            'nama' => 'KP Tasikmalaya',
+            'kode' => 'TSM',
         ]);
 
-        $office = Region::create([
-            'kabupaten_kota' => 'Tasikmalaya',
-            'office_name' => 'Kantor Perwakilan Tasikmalaya',
-            'office_code' => 'KP-TSM',
-            'level' => 'office',
-            'is_office' => true,
-            'parent_group' => 'Tasikmalaya',
-        ]);
-
-        $area = Region::create([
-            'kabupaten_kota' => 'Tasikmalaya',
+        $region = Region::create([
+            'kabupaten_kota' => 'Kota Tasikmalaya',
             'kecamatan' => 'Cipedes',
             'kelurahan' => 'Indihiang',
-            'parent_group' => 'Tasikmalaya',
-            'parent_region_id' => $office->id,
-            'level' => 'kelurahan',
-            'is_office' => false,
+            'kantor_perwakilan_id' => $kp->id,
         ]);
 
         $this->assertDatabaseHas('regions', [
-            'id' => $office->id,
-            'office_code' => 'KP-TSM',
-            'is_office' => true,
+            'id' => $region->id,
+            'kabupaten_kota' => 'Kota Tasikmalaya',
+            'kecamatan' => 'Cipedes',
+            'kelurahan' => 'Indihiang',
+            'kantor_perwakilan_id' => $kp->id,
         ]);
-
-        $this->assertDatabaseHas('regions', [
-            'id' => $area->id,
-            'parent_region_id' => $office->id,
-            'level' => 'kelurahan',
-        ]);
-
-        $this->assertTrue($office->fresh()->is_office);
-        $this->assertSame('Kantor Perwakilan Tasikmalaya', $office->fresh()->office_name);
+        $this->assertSame('KP Tasikmalaya', $region->fresh()->kantorPerwakilan->nama);
     }
 
     public function test_admin_can_assign_kp_to_region(): void
@@ -203,7 +186,6 @@ class RegionOfficeHierarchyTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.regions.store'), [
                 'kabupaten_kota' => 'Kab. Garut',
-                'parent_group' => 'KP Tasikmalaya',
                 'kantor_perwakilan_id' => $tasikmalaya->id,
             ])
             ->assertRedirect();

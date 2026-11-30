@@ -66,15 +66,13 @@ class AssignmentGenerationTest extends TestCase
         $office = KantorPerwakilan::create(['nama' => 'KP Bandung Raya', 'kode' => 'BDG']);
         $bandung = Region::create([
             'kabupaten_kota' => 'Kota Bandung',
-            'parent_group' => 'Bandung Raya',
             'kantor_perwakilan_id' => $office->id,
         ]);
         $cimahi = Region::create([
             'kabupaten_kota' => 'Kota Cimahi',
-            'parent_group' => 'Bandung Raya',
             'kantor_perwakilan_id' => $office->id,
         ]);
-        $garut = Region::create(['kabupaten_kota' => 'Kab. Garut', 'parent_group' => 'Tasikmalaya']);
+        $garut = Region::create(['kabupaten_kota' => 'Kab. Garut']);
 
         $officerA = Officer::factory()->create([
             'user_id' => $this->officerUser()->id,
@@ -226,10 +224,9 @@ class AssignmentGenerationTest extends TestCase
         $office = KantorPerwakilan::create(['nama' => 'KP Bandung Raya', 'kode' => 'BDG']);
         $bandung = Region::create([
             'kabupaten_kota' => 'Kota Bandung',
-            'parent_group' => 'Bandung Raya',
             'kantor_perwakilan_id' => $office->id,
         ]);
-        $garut = Region::create(['kabupaten_kota' => 'Kab. Garut', 'parent_group' => 'Tasikmalaya']);
+        $garut = Region::create(['kabupaten_kota' => 'Kab. Garut']);
 
         $pa1 = PaOrder::factory()->create([
             'pa_number' => 'PA-CARI-001',
@@ -341,13 +338,11 @@ class AssignmentGenerationTest extends TestCase
 
         $bandung = Region::create([
             'kabupaten_kota' => 'Kota Bandung',
-            'parent_group' => 'Bandung Raya',
             'kantor_perwakilan_id' => $office->id,
         ]);
 
         Region::create([
             'kabupaten_kota' => 'Kota Cimahi',
-            'parent_group' => 'Bandung Raya',
             'kantor_perwakilan_id' => $office->id,
         ]);
 
@@ -375,7 +370,6 @@ class AssignmentGenerationTest extends TestCase
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Coblong',
             'kelurahan' => 'Dago',
-            'parent_group' => 'Bandung',
             'kantor_perwakilan_id' => $office->id,
         ]);
 

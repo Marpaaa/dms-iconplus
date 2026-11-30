@@ -66,7 +66,6 @@ class KantorPerwakilanBlueprintTest extends TestCase
             $paIds[$code] = PaOrder::factory()->create([
                 'region_id' => $region->id,
                 'kantor_perwakilan_id' => $office->id,
-                'batch_id' => null,
             ])->id;
         }
 
@@ -119,7 +118,6 @@ class KantorPerwakilanBlueprintTest extends TestCase
             'kabupaten_kota' => 'Tasikmalaya',
             'kecamatan' => 'Cipedes',
             'kelurahan' => 'Indihiang',
-            'parent_group' => 'Tasikmalaya',
             'kantor_perwakilan_id' => $kantor->id,
         ]);
 

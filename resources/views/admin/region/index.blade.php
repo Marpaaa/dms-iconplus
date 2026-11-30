@@ -28,8 +28,8 @@
 				<p class="mt-2 text-2xl font-extrabold text-sky-600">{{ $regions->pluck('kabupaten_kota')->unique()->count() }}</p>
 			</div>
 			<div class="page-panel p-4">
-				<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Group</p>
-				<p class="mt-2 text-2xl font-extrabold text-emerald-600">{{ $regions->pluck('parent_group')->filter()->unique()->count() }}</p>
+				<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Kantor Perwakilan</p>
+				<p class="mt-2 text-2xl font-extrabold text-emerald-600">{{ $kpCount }}</p>
 			</div>
 		</div>
 
@@ -47,19 +47,6 @@
 				<div class="md:col-span-1">
 					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kelurahan</label>
 					<input type="text" name="kelurahan" placeholder="Contoh: Indihiang" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
-				</div>
-				<div class="md:col-span-1">
-					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Level</label>
-					<select name="level" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
-						<option value="">Pilih level</option>
-						<option value="kabupaten_kota">Kabupaten/Kota</option>
-						<option value="kecamatan">Kecamatan</option>
-						<option value="kelurahan">Kelurahan</option>
-					</select>
-				</div>
-				<div class="md:col-span-1">
-					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Group utama</label>
-					<input type="text" name="parent_group" placeholder="Contoh: Tasikmalaya" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
 				</div>
 				<div class="md:col-span-1">
 					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kantor Perwakilan (KP)</label>
@@ -83,7 +70,6 @@
 						<tr>
 							<th class="px-5 py-3 font-medium">Wilayah</th>
 						<th class="px-5 py-3 font-medium">KP</th>
-							<th class="px-5 py-3 font-medium">Group</th>
 							<th class="px-5 py-3 font-medium text-right">Aksi</th>
 						</tr>
 					</thead>
@@ -107,14 +93,6 @@
 										<button type="submit" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">Simpan</button>
 									</form>
 								</td>
-								<td class="px-5 py-4 text-slate-500">
-									<div class="flex flex-col gap-1">
-										<span>{{ $region->parent_group ?? '-' }}</span>
-										@if ($region->level)
-											<span class="text-[11px] uppercase tracking-[0.12em] text-slate-400">{{ $region->level }}</span>
-										@endif
-									</div>
-								</td>
 								<td class="px-5 py-4">
 									<div class="flex justify-end">
 										<form method="POST" action="{{ route('admin.regions.destroy', $region) }}" onsubmit="return confirm('Hapus wilayah ini?')">
@@ -127,7 +105,7 @@
 							</tr>
 						@empty
 							<tr>
-								<td colspan="4" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada wilayah terdaftar.</td>
+								<td colspan="3" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada wilayah terdaftar.</td>
 							</tr>
 						@endforelse
 					</tbody>

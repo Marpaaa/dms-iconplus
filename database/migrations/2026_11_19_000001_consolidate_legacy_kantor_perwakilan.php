@@ -102,7 +102,6 @@ return new class extends Migration
                 DB::table('regions')
                     ->whereIn('id', $regionIds)
                     ->update([
-                        'parent_group' => $data['nama'],
                         'kantor_perwakilan_id' => $officeIds[$code],
                     ]);
 

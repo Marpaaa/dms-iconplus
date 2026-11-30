@@ -111,7 +111,6 @@ class PaymentAndMonitoringFlowTest extends TestCase
             'kabupaten_kota' => 'Garut',
             'kecamatan' => 'Tarogong',
             'kelurahan' => 'Tarogong Kidul',
-            'parent_group' => 'Garut',
         ]);
 
         $officer = Officer::factory()->create([

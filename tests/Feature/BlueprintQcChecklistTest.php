@@ -49,7 +49,6 @@ class BlueprintQcChecklistTest extends TestCase
             'kabupaten_kota' => 'Tasikmalaya',
             'kecamatan' => 'Cipedes',
             'kelurahan' => 'Indihiang',
-            'parent_group' => 'Tasikmalaya',
         ]);
 
         $paOrder = PaOrder::factory()->create([

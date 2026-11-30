@@ -7,7 +7,6 @@ use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\Region;
 use App\Models\Role;
-use App\Models\UploadBatch;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
@@ -44,14 +43,6 @@ class DemoDataSeeder extends Seeder
             ]
         );
 
-        $batch = UploadBatch::create([
-            'file_name' => 'dummy_batch_seed.xlsx',
-            'uploaded_by' => $admin->id,
-            'uploaded_at' => now(),
-            'total_rows' => 0,
-            'success_rows' => 0,
-            'failed_rows' => 0,
-        ]);
 
         $petugasRole = Role::firstOrCreate(['name' => 'petugas']);
         $petugasUser = User::firstOrCreate(
@@ -145,11 +136,9 @@ class DemoDataSeeder extends Seeder
             foreach ($regionCounts as $state => $count) {
                 $paOrders = $state === 'unassigned'
                     ? PaOrder::factory()->count($count)->create([
-                        'batch_id' => $batch->id,
                         'region_id' => $region->id,
                     ])
                     : PaOrder::factory()->{$state}()->count($count)->create([
-                        'batch_id' => $batch->id,
                         'region_id' => $region->id,
                     ]);
 
@@ -160,10 +149,7 @@ class DemoDataSeeder extends Seeder
             }
         }
 
-        $batch->update([
-            'total_rows' => $allPa->count(),
-            'success_rows' => $allPa->count(),
-        ]);
+
     }
 
     /**
@@ -360,7 +346,7 @@ SVG;
 
     private function resetDemoData(): void
     {
-        foreach (['bast_items', 'bast_documents', 'status_logs', 'assignments', 'evidences', 'pa_orders', 'upload_batches'] as $table) {
+        foreach (['bast_items', 'bast_documents', 'status_logs', 'assignments', 'evidences', 'pa_orders'] as $table) {
             \Illuminate\Support\Facades\DB::table($table)->delete();
         }
     }

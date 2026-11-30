@@ -314,8 +314,8 @@ class DashboardController extends Controller
     }
 
     /**
-     * FR-11: progress per wilayah, dikelompokkan per `parent_group`
-     * (mis. "Bandung", "Cirebon", "Tasikmalaya") sesuai tampilan mockup.
+     * FR-11: progress per wilayah, dikelompokkan per kabupaten/kota
+     * sesuai tampilan mockup.
      */
     public function regions()
     {
@@ -366,23 +366,15 @@ class DashboardController extends Controller
 
     private function mapOfficerPayload(): array
     {
-        $regionCenters = Region::query()
-            ->areas()
-            ->whereNull('kecamatan')
-            ->whereNull('kelurahan')
-            ->whereNotNull('lat')
-            ->whereNotNull('lng')
-            ->get()
-            ->keyBy('kabupaten_kota');
-
+        // Koordinat petugas mengikuti KP-nya. Wilayah tidak punya koordinat
+        // lagi (koordinat adanya di alamat PA dan di Kantor Perwakilan).
         return Officer::query()
             ->where('is_active', true)
             ->with(['region', 'kantorPerwakilan'])
             ->get()
-            ->map(function (Officer $officer) use ($regionCenters) {
-                $center = $regionCenters->get($officer->region?->kabupaten_kota);
-                $latitude = $officer->region?->lat ?? $center?->lat ?? $officer->kantorPerwakilan?->latitude;
-                $longitude = $officer->region?->lng ?? $center?->lng ?? $officer->kantorPerwakilan?->longitude;
+            ->map(function (Officer $officer) {
+                $latitude = $officer->kantorPerwakilan?->latitude;
+                $longitude = $officer->kantorPerwakilan?->longitude;
                 if ($latitude === null || $longitude === null) {
                     return null;
                 }
@@ -403,20 +395,13 @@ class DashboardController extends Controller
 
     private function mapHeatmapPayload(): array
     {
-        $mapRegions = Region::query()
-            ->areas()
-            ->whereNull('kecamatan')
-            ->whereNull('kelurahan')
-            ->whereNotNull('lat')
-            ->whereNotNull('lng')
-            ->selectRaw('MIN(id) as id, kabupaten_kota, lat, lng')
-            ->groupBy('kabupaten_kota', 'lat', 'lng');
-
+        // Kepadatan PA dihitung per KP (wilayah tidak punya koordinat lagi).
         return PaOrder::query()
-            ->join('regions as pa_regions', 'pa_regions.id', '=', 'pa_orders.region_id')
-            ->joinSub($mapRegions, 'map_regions', fn ($join) => $join->on('map_regions.kabupaten_kota', '=', 'pa_regions.kabupaten_kota'))
-            ->selectRaw('map_regions.lat as lat, map_regions.lng as lng, COUNT(pa_orders.id) as weight')
-            ->groupBy('map_regions.kabupaten_kota', 'map_regions.lat', 'map_regions.lng')
+            ->join('kantor_perwakilan', 'kantor_perwakilan.id', '=', 'pa_orders.kantor_perwakilan_id')
+            ->whereNotNull('kantor_perwakilan.latitude')
+            ->whereNotNull('kantor_perwakilan.longitude')
+            ->selectRaw('kantor_perwakilan.latitude as lat, kantor_perwakilan.longitude as lng, COUNT(pa_orders.id) as weight')
+            ->groupBy('kantor_perwakilan.id', 'kantor_perwakilan.latitude', 'kantor_perwakilan.longitude')
             ->get()
             ->map(fn ($row) => [(float) $row->lat, (float) $row->lng, (int) $row->weight])
             ->all();
@@ -455,8 +440,8 @@ class DashboardController extends Controller
                     'kind' => 'kp',
                     'name' => $kp->nama,
                     'display_name' => $kp->nama,
-                    'lat' => (float) ($kp->latitude ?? $primaryRegion?->lat ?? -6.9147),
-                    'lng' => (float) ($kp->longitude ?? $primaryRegion?->lng ?? 107.6098),
+                    'lat' => (float) ($kp->latitude ?? -6.9147),
+                    'lng' => (float) ($kp->longitude ?? 107.6098),
                     'area' => $primaryRegion?->kabupaten_kota ?? 'Kantor Perwakilan',
                     'district' => $primaryRegion?->kabupaten_kota ?? $kp->nama,
                     'officer_count' => $kp->officers()->where('is_active', true)->count(),
@@ -477,25 +462,32 @@ class DashboardController extends Controller
         return $data !== [] ? $data : $this->mapSummaryFallbackPayload();
     }
 
+    /**
+     * Tiga klaster KP fallback saat tabel kantor_perwakilan masih kosong.
+     * 'kabupaten' berisi nama kabupaten/kota persis seperti di tabel regions.
+     */
+    private function mapFallbackBasePoints(): array
+    {
+        return [
+            ['name' => 'KP Bandung', 'lat' => -6.9175, 'lng' => 107.6191, 'area' => 'Karawang, Subang, Purwakarta, Bandung, Sukabumi, Cianjur, Bogor, Cimahi, Bandung Barat', 'kabupaten' => ['Kota Bandung', 'Kab. Bandung', 'Kab. Bandung Barat', 'Kota Cimahi', 'Kota Bogor', 'Kab. Bogor', 'Kab. Purwakarta', 'Kab. Karawang', 'Kab. Subang', 'Kab. Sukabumi', 'Kota Sukabumi', 'Kab. Cianjur']],
+            ['name' => 'KP Cirebon', 'lat' => -6.7063, 'lng' => 108.5570, 'area' => 'Sumedang, Majalengka, Indramayu, Kuningan, Cirebon', 'kabupaten' => ['Kab. Sumedang', 'Kota Cirebon', 'Kab. Cirebon', 'Kab. Indramayu', 'Kab. Kuningan', 'Kab. Majalengka']],
+            ['name' => 'KP Tasikmalaya', 'lat' => -7.3274, 'lng' => 108.2207, 'area' => 'Tasikmalaya, Garut, Pangandaran, Ciamis, Banjar, Bekasi, Depok', 'kabupaten' => ['Kota Tasikmalaya', 'Kab. Tasikmalaya', 'Kab. Ciamis', 'Kab. Garut', 'Kab. Pangandaran', 'Kota Banjar', 'Kota Bekasi', 'Kab. Bekasi', 'Kota Depok']],
+        ];
+    }
+
     private function mapSummaryFallbackPayload(): array
     {
-        $base = [
-            ['name' => 'KP Bandung', 'lat' => -6.9175, 'lng' => 107.6191, 'area' => 'Karawang, Subang, Purwakarta, Bandung, Sukabumi, Cianjur, Bogor, Cimahi, Bandung Barat'],
-            ['name' => 'KP Cirebon', 'lat' => -6.7063, 'lng' => 108.5570, 'area' => 'Sumedang, Majalengka, Indramayu, Kuningan, Cirebon'],
-            ['name' => 'KP Tasikmalaya', 'lat' => -7.3274, 'lng' => 108.2207, 'area' => 'Tasikmalaya, Garut, Pangandaran, Ciamis, Banjar, Bekasi, Depok'],
-        ];
-
         $data = [];
-        foreach ($base as $point) {
+        foreach ($this->mapFallbackBasePoints() as $point) {
             $officerCount = Officer::query()
                 ->join('regions', 'regions.id', '=', 'officers.region_id')
-                ->where('regions.parent_group', $point['name'])
+                ->whereIn('regions.kabupaten_kota', $point['kabupaten'])
                 ->where('officers.is_active', true)
                 ->count();
 
             $statusCounts = PaOrder::query()
                 ->join('regions', 'regions.id', '=', 'pa_orders.region_id')
-                ->where('regions.parent_group', $point['name'])
+                ->whereIn('regions.kabupaten_kota', $point['kabupaten'])
                 ->selectRaw('current_status, COUNT(*) as total')
                 ->groupBy('current_status')
                 ->pluck('total', 'current_status')
@@ -572,27 +564,32 @@ class DashboardController extends Controller
                 ->all();
         }
 
-        $clusters = Region::query()
-            ->where('is_office', true)
-            ->withCount(['officers as active_officer_count' => fn ($query) => $query->where('is_active', true)])
-            ->get()
-            ->map(function (Region $region) {
+        // Tanpa record KP, fallback memakai 3 klaster KP yang sama dengan
+        // mapSummaryFallbackPayload, dihitung dari kabupaten/kota.
+        return collect($this->mapFallbackBasePoints())
+            ->map(function (array $point) {
                 $statusCounts = PaOrder::query()
-                    ->where('region_id', $region->id)
-                    ->orWhereHas('region', fn ($query) => $query->where('parent_region_id', $region->id))
+                    ->join('regions', 'regions.id', '=', 'pa_orders.region_id')
+                    ->whereIn('regions.kabupaten_kota', $point['kabupaten'])
                     ->selectRaw('current_status, COUNT(*) as total')
                     ->groupBy('current_status')
                     ->pluck('total', 'current_status')
                     ->toArray();
 
+                $officerCount = Officer::query()
+                    ->join('regions', 'regions.id', '=', 'officers.region_id')
+                    ->whereIn('regions.kabupaten_kota', $point['kabupaten'])
+                    ->where('officers.is_active', true)
+                    ->count();
+
                 return [
-                    'id' => $region->id,
-                    'name' => $region->office_name ?: $region->kabupaten_kota,
-                    'label' => $region->kabupaten_kota,
-                    'lat' => (float) ($region->lat ?? -6.9147),
-                    'lng' => (float) ($region->lng ?? 107.6098),
-                    'officer_count' => (int) $region->active_officer_count,
-                    'active_officer_count' => (int) $region->active_officer_count,
+                    'id' => null,
+                    'name' => $point['name'],
+                    'label' => $point['name'],
+                    'lat' => $point['lat'],
+                    'lng' => $point['lng'],
+                    'officer_count' => (int) $officerCount,
+                    'active_officer_count' => (int) $officerCount,
                     'total_pa' => array_sum($statusCounts),
                     'status' => [
                         'UNASSIGNED' => $statusCounts[PaOrder::STATUS_UNASSIGNED] ?? 0,
@@ -605,8 +602,6 @@ class DashboardController extends Controller
             })
             ->values()
             ->all();
-
-        return $clusters;
     }
 
     /**

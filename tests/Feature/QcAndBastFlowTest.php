@@ -55,7 +55,6 @@ class QcAndBastFlowTest extends TestCase
             'kabupaten_kota' => 'Tasikmalaya',
             'kecamatan' => 'Cipedes',
             'kelurahan' => 'Indihiang',
-            'parent_group' => 'Tasikmalaya',
             'kantor_perwakilan_id' => $kantor->id,
         ]);
 
@@ -386,7 +385,6 @@ class QcAndBastFlowTest extends TestCase
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Bandung Wetan',
             'kelurahan' => 'Jawa Barat',
-            'parent_group' => 'Bandung',
             'kantor_perwakilan_id' => $kantor->id,
         ]);
 
@@ -453,7 +451,6 @@ class QcAndBastFlowTest extends TestCase
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Bandung Wetan',
             'kelurahan' => 'Jawa Barat',
-            'parent_group' => 'Bandung',
         ]);
 
         $document = \App\Models\BastDocument::create([
@@ -507,7 +504,6 @@ class QcAndBastFlowTest extends TestCase
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Cibiru',
             'kelurahan' => 'Cisurupan',
-            'parent_group' => 'Bandung',
         ]);
 
         $officer = Officer::factory()->create([

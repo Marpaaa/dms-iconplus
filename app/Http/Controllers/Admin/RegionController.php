@@ -13,13 +13,13 @@ class RegionController extends Controller
         $this->authorize('manageRegions');
 
         $regions = Region::with('kantorPerwakilan')
-            ->orderBy('parent_group')
             ->orderBy('kabupaten_kota')
             ->paginate(30);
 
         return view('admin.region.index', [
             'regions' => $regions,
             'kantorPerwakilan' => \App\Models\KantorPerwakilan::orderBy('nama')->get(),
+            'kpCount' => Region::query()->whereNotNull('kantor_perwakilan_id')->distinct()->count('kantor_perwakilan_id'),
         ]);
     }
 
@@ -31,15 +31,10 @@ class RegionController extends Controller
             'kabupaten_kota' => ['required', 'string', 'max:150'],
             'kecamatan' => ['nullable', 'string', 'max:150'],
             'kelurahan' => ['nullable', 'string', 'max:150'],
-            'parent_group' => ['nullable', 'string', 'max:100'],
-            'level' => ['nullable', 'in:kabupaten_kota,kecamatan,kelurahan'],
-            'parent_region_id' => ['nullable', 'exists:regions,id'],
             'kantor_perwakilan_id' => ['nullable', 'exists:kantor_perwakilan,id'],
         ]);
 
-        // Wilayah hanya untuk grouping PA/petugas: bukan kantor, tanpa
-        // koordinat. Koordinat adanya di alamat PA dan di Kantor Perwakilan.
-        Region::create(array_merge($data, ['is_office' => false]));
+        Region::create($data);
 
         return back()->with('status', 'Wilayah berhasil ditambahkan.');
     }
@@ -52,13 +47,7 @@ class RegionController extends Controller
             'kabupaten_kota' => ['sometimes', 'required', 'string', 'max:150'],
             'kecamatan' => ['sometimes', 'nullable', 'string', 'max:150'],
             'kelurahan' => ['sometimes', 'nullable', 'string', 'max:150'],
-            'parent_group' => ['sometimes', 'nullable', 'string', 'max:100'],
-            'level' => ['sometimes', 'nullable', 'in:office,kabupaten_kota,kecamatan,kelurahan'],
-            'parent_region_id' => ['sometimes', 'nullable', 'exists:regions,id'],
-            'is_office' => ['sometimes', 'nullable', 'boolean'],
             'kantor_perwakilan_id' => ['sometimes', 'nullable', 'exists:kantor_perwakilan,id'],
-            'lat' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
-            'lng' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
         ]);
 
         $region->update($data);

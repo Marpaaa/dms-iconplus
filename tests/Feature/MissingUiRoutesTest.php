@@ -30,7 +30,6 @@ class MissingUiRoutesTest extends TestCase
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Coblong',
             'kelurahan' => 'Dago',
-            'parent_group' => 'Bandung',
         ]);
 
         PaOrder::factory()->create([
@@ -54,19 +53,16 @@ class MissingUiRoutesTest extends TestCase
             'kabupaten_kota' => 'Kota Bandung',
             'kecamatan' => null,
             'kelurahan' => null,
-            'level' => 'kabupaten_kota',
         ]);
         Region::create([
             'kabupaten_kota' => 'Kota Bandung',
             'kecamatan' => 'Coblong',
             'kelurahan' => null,
-            'level' => 'kecamatan',
         ]);
         Region::create([
             'kabupaten_kota' => 'Kota Tasikmalaya',
             'kecamatan' => null,
             'kelurahan' => null,
-            'level' => 'kabupaten_kota',
         ]);
 
         $this->actingAs($admin)

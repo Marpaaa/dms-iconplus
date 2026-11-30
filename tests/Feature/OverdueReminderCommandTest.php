@@ -29,7 +29,6 @@ class OverdueReminderCommandTest extends TestCase
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Coblong',
             'kelurahan' => 'Dago',
-            'parent_group' => 'Bandung',
         ]);
 
         $officer = Officer::factory()->create([

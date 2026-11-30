@@ -2,7 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Http\Controllers\Admin\DashboardController;
 use App\Models\KantorPerwakilan;
 use App\Models\Officer;
 use App\Models\PaOrder;
@@ -20,14 +19,18 @@ class MapBlueprintSummaryTest extends TestCase
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
-        $this->seed(\Database\Seeders\RegionSeeder::class);
+
+        // Wilayah saja, tanpa record KP sama sekali: fallback menampilkan
+        // 3 klaster KP (dihitung dari daftar kabupaten/kota tiap KP).
+        foreach (['Kota Bandung', 'Kab. Garut', 'Kota Cirebon'] as $kabupatenKota) {
+            Region::create(['kabupaten_kota' => $kabupatenKota]);
+        }
 
         $response = $this->actingAs($admin)->getJson(route('admin.map.summary'));
         $markers = $response->json('data');
 
         $response->assertOk();
         // Peta hanya menampilkan KP (wilayah tergabung di dalam KP-nya).
-        // Tanpa record KP, fallback menampilkan 3 klaster KP per parent_group.
         $this->assertCount(3, $markers);
         $this->assertContains('KP Bandung', array_column($markers, 'name'));
         $this->assertContains('KP Cirebon', array_column($markers, 'name'));
@@ -51,38 +54,16 @@ class MapBlueprintSummaryTest extends TestCase
             'pic_unit' => 'Operasional',
         ]);
 
-        $office = Region::create([
-            'kabupaten_kota' => 'Tasikmalaya',
-            'office_name' => 'Kantor Perwakilan Tasikmalaya',
-            'office_code' => 'KP-TSM',
-            'level' => 'office',
-            'is_office' => true,
-            'parent_group' => 'Tasikmalaya',
-            'kantor_perwakilan_id' => $kp->id,
-            'lat' => -7.3274,
-            'lng' => 108.2207,
-        ]);
-
         $area = Region::create([
             'kabupaten_kota' => 'Kota Tasikmalaya',
             'kecamatan' => 'Cipedes',
             'kelurahan' => 'Indihiang',
-            'parent_group' => 'Tasikmalaya',
-            'parent_region_id' => $office->id,
             'kantor_perwakilan_id' => $kp->id,
-            'is_office' => false,
-        ]);
-        Region::create([
-            'kabupaten_kota' => 'Kota Tasikmalaya',
-            'parent_group' => 'Tasikmalaya',
-            'is_office' => false,
-            'lat' => -7.3274,
-            'lng' => 108.2207,
         ]);
 
         $officer = Officer::factory()->create([
             'user_id' => User::factory()->create(['role_id' => Role::firstOrCreate(['name' => 'petugas'])->id, 'is_active' => true])->id,
-            'region_id' => $office->id,
+            'region_id' => $area->id,
             'kantor_perwakilan_id' => $kp->id,
             'is_active' => true,
         ]);
@@ -104,7 +85,7 @@ class MapBlueprintSummaryTest extends TestCase
         $this->assertSame(108.2207, (float) $payload[0]['lng']);
         $this->assertSame(1, $payload[0]['officer_count']);
         $this->assertSame(1, $payload[0]['total_pa']);
-        $this->assertSame(route('admin.assignments.index', ['region_id' => $area->id]), $payload[0]['assignment_route']);
+        $this->assertSame(route('admin.assignments.index', ['kantor_perwakilan_id' => $kp->id]), $payload[0]['assignment_route']);
         $this->assertArrayHasKey('status', $payload[0]);
         $this->assertSame('Kantor Perwakilan Tasikmalaya', $payload[0]['display_name']);
 

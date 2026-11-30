@@ -14,9 +14,9 @@ class KantorPerwakilanDemoSeeder extends Seeder
     public function run(): void
     {
         $offices = [
-            ['kode' => 'BDG', 'nama' => 'KP Bandung', 'groups' => ['KP Bandung'], 'lat' => -6.9175, 'lng' => 107.6191],
-            ['kode' => 'CRB', 'nama' => 'KP Cirebon', 'groups' => ['KP Cirebon'], 'lat' => -6.7063, 'lng' => 108.5570],
-            ['kode' => 'TSM', 'nama' => 'KP Tasikmalaya', 'groups' => ['KP Tasikmalaya'], 'lat' => -7.3274, 'lng' => 108.2207],
+            ['kode' => 'BDG', 'nama' => 'KP Bandung', 'lat' => -6.9175, 'lng' => 107.6191],
+            ['kode' => 'CRB', 'nama' => 'KP Cirebon', 'lat' => -6.7063, 'lng' => 108.5570],
+            ['kode' => 'TSM', 'nama' => 'KP Tasikmalaya', 'lat' => -7.3274, 'lng' => 108.2207],
         ];
 
         $legacyOffices = [
@@ -67,12 +67,10 @@ class KantorPerwakilanDemoSeeder extends Seeder
             foreach ($offices as $data) {
                 $office = $officesByCode[$data['kode']];
 
-                Region::query()
-                    ->whereIn('parent_group', $data['groups'])
-                    ->update(['kantor_perwakilan_id' => $office->id]);
-
+                // Wilayah sudah menunjuk ke KP-nya masing-masing; di sini
+                // PA, petugas, FAT dan BAST yang mengikuti wilayahnya.
                 $regionIds = Region::query()
-                    ->whereIn('parent_group', $data['groups'])
+                    ->where('kantor_perwakilan_id', $office->id)
                     ->pluck('id');
 
                 PaOrder::query()

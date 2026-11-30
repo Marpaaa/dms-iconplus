@@ -40,7 +40,7 @@ class PaOrder extends Model
         'latitude', 'longitude', 'geocode_status', 'geocode_error',
         'region_id', 'kantor_perwakilan_id', 'fat_point_id', 'splitter_id', 'port_number', 'pa_date',
         'current_status', 'current_officer_id', 'assigned_date', 'started_at',
-        'completed_at', 'kendala_reason_id', 'notes', 'batch_id', 'qc_status',
+        'completed_at', 'kendala_reason_id', 'notes', 'qc_status',
         'qc_reject_reason_id', 'qc_note', 'bast_document_id', 'payment_status',
         'serial_number_ont', 'sn_ont_readable', 'kabel_panjang_meter', 'kwh_status', 'kwh_note', 'close_icrm_step',
         'kondisi_ont', 'adaptor', 'qc_checklist',
@@ -242,10 +242,6 @@ class PaOrder extends Model
         return $this->belongsTo(Splitter::class);
     }
 
-    public function batch(): BelongsTo
-    {
-        return $this->belongsTo(UploadBatch::class, 'batch_id');
-    }
 
     public function assignments(): HasMany
     {

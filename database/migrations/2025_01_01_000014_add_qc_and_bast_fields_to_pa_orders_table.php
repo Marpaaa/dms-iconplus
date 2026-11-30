@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('pa_orders', function (Blueprint $table) {
-            $table->string('qc_status')->nullable()->after('batch_id');
+            $table->string('qc_status')->nullable()->after('notes');
             $table->unsignedBigInteger('qc_reject_reason_id')->nullable()->after('qc_status');
             $table->text('qc_note')->nullable()->after('qc_reject_reason_id');
             $table->unsignedBigInteger('bast_document_id')->nullable()->after('qc_note');
