@@ -59,6 +59,10 @@ class AssignmentController extends Controller
         $unassignedPas = collect();
         $unassignedTotal = 0;
         $search = trim((string) $request->string('q'));
+        $sort = $request->string('sort')->toString();
+        if (! in_array($sort, ['tertua', 'terdekat'], true)) {
+            $sort = 'tertua';
+        }
         if ($selectedKantorPerwakilan) {
             $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
             $unassignedQuery = PaOrder::with('region')
@@ -84,14 +88,43 @@ class AssignmentController extends Controller
 
             $unassignedTotal = (clone $unassignedQuery)->count();
             $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')->limit(100)->get();
+
+            // Urutan Terdekat dari KP: jarak haversine dari koordinat
+            // kantor KP ke koordinat PA. PA tanpa koordinat ditaruh
+            // paling akhir. Koordinat PA diisi dari halaman detail PA.
+            if ($sort === 'terdekat') {
+                $kpLatitude = $selectedKantorPerwakilan->latitude;
+                $kpLongitude = $selectedKantorPerwakilan->longitude;
+                foreach ($unassignedPas as $pa) {
+                    $pa->jarak_km = $this->haversineKm($kpLatitude, $kpLongitude, $pa->latitude, $pa->longitude);
+                }
+                $unassignedPas = $unassignedPas->sortBy(fn ($pa) => $pa->jarak_km ?? INF)->values();
+            }
         }
 
         return view('admin.assignment.index', compact(
             'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas',
-            'unassignedPas', 'unassignedTotal', 'search'
+            'unassignedPas', 'unassignedTotal', 'search', 'sort'
         ));
     }
 
+    /**
+     * Jarak haversine (km) antara dua titik lat/lng. Null kalau salah
+     * satu koordinat tidak tersedia.
+     */
+    private function haversineKm(mixed $lat1, mixed $lng1, mixed $lat2, mixed $lng2): ?float
+    {
+        if (! is_numeric($lat1) || ! is_numeric($lng1) || ! is_numeric($lat2) || ! is_numeric($lng2)) {
+            return null;
+        }
+
+        $earthRadiusKm = 6371;
+        $dLat = deg2rad((float) $lat2 - (float) $lat1);
+        $dLng = deg2rad((float) $lng2 - (float) $lng1);
+        $a = sin($dLat / 2) ** 2 + cos(deg2rad((float) $lat1)) * cos(deg2rad((float) $lat2)) * sin($dLng / 2) ** 2;
+
+        return 2 * $earthRadiusKm * asin(min(1, sqrt($a)));
+    }
     /**
      * Template Excel batch PA (kolom pertama wajib: NO PA).
      * Admin tinggal isi, lalu upload di halaman Auto-Assignment.

@@ -10,6 +10,7 @@ use App\Models\PaOrder;
 use App\Models\Region;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Http\UploadedFile;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -72,7 +73,71 @@ class PaOrderController extends Controller
 
         $paOrder->load(['region', 'currentOfficer', 'kendalaReason', 'evidences', 'statusLogs.changedBy']);
 
-        return view('admin.pa.show', compact('paOrder'));
+        return view('admin.pa.show', [
+            'paOrder' => $paOrder,
+            'regions' => Region::query()
+                ->whereNull('kecamatan')
+                ->whereNull('kelurahan')
+                ->orderBy('kabupaten_kota')
+                ->get()
+                ->unique('kabupaten_kota')
+                ->values(),
+            'kecamatanList' => Region::query()->whereNotNull('kecamatan')->distinct()->orderBy('kecamatan')->pluck('kecamatan'),
+            'kelurahanList' => Region::query()->whereNotNull('kelurahan')->distinct()->orderBy('kelurahan')->pluck('kelurahan'),
+        ]);
+    }
+
+    /**
+     * Ubah data PA dari halaman detail. Semua field bisa diubah KECUALI
+     * petugas (penugasan hanya lewat Auto-Assignment) dan status (lewat
+     * form Koreksi). Kecamatan/Kelurahan mengikuti logika yang sama
+     * seperti store(): menunjuk baris wilayah sedetail itu.
+     */
+    public function update(Request $request, PaOrder $paOrder)
+    {
+        $this->authorize('update', $paOrder);
+
+        $data = $request->validate([
+            'pa_number' => ['required', 'string', 'max:255', Rule::unique('pa_orders', 'pa_number')->ignore($paOrder->id)],
+            'customer_id' => ['nullable', 'string', 'max:255'],
+            'customer_name' => ['required', 'string', 'max:255'],
+            'contact_phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string'],
+            'region_id' => ['nullable', 'integer', 'exists:regions,id', 'required_with:kecamatan,kelurahan'],
+            'kecamatan' => ['nullable', 'string', 'max:150'],
+            'kelurahan' => ['nullable', 'string', 'max:150'],
+            'pa_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $region = $data['region_id'] ? Region::find($data['region_id']) : null;
+        $kecamatan = $data['kecamatan'] ? trim($data['kecamatan']) : null;
+        $kelurahan = $data['kelurahan'] ? trim($data['kelurahan']) : null;
+
+        if ($region && ($kecamatan || $kelurahan)) {
+            $region = Region::firstOrCreate(
+                [
+                    'kabupaten_kota' => $region->kabupaten_kota,
+                    'kecamatan' => $kecamatan,
+                    'kelurahan' => $kelurahan,
+                ],
+                ['kantor_perwakilan_id' => $region->kantor_perwakilan_id]
+            );
+        }
+
+        $paOrder->update([
+            'pa_number' => trim($data['pa_number']),
+            'customer_id' => $data['customer_id'] ? trim($data['customer_id']) : null,
+            'customer_name' => trim($data['customer_name']),
+            'contact_phone' => $data['contact_phone'] ? trim($data['contact_phone']) : null,
+            'address' => $data['address'] ? trim($data['address']) : null,
+            'notes' => $data['notes'] ? trim($data['notes']) : null,
+            'region_id' => $region?->id,
+            'kantor_perwakilan_id' => $region?->kantor_perwakilan_id,
+            'pa_date' => $data['pa_date'],
+        ]);
+
+        return back()->with('status', 'PA ' . trim($data['pa_number']) . ' berhasil diperbarui.');
     }
 
     public function updateCoordinates(Request $request, PaOrder $paOrder)

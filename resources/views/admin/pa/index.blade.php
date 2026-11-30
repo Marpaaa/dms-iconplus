@@ -201,7 +201,7 @@
 							</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</td>
-							<td class="px-5 py-4 text-slate-500">{{ $paOrder->currentOfficer?->name ?? 'Belum ditugaskan' }}</td>
+							<td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status !== \App\Models\PaOrder::STATUS_UNASSIGNED ? ($paOrder->currentOfficer?->name ?? '-') : '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->pa_date?->format('d/m/Y') ?? '-' }}</td>
 							<td class="px-5 py-4"><x-badge-status :status="$paOrder->current_status" /></td>
 							<td class="px-5 py-4">

@@ -243,6 +243,124 @@ class PaMasterTest extends TestCase
         $this->assertStringNotContainsString('PA-EXPORT-OTHER', $flat);
     }
 
+    public function test_admin_can_update_pa_detail_except_officer(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $kp = \App\Models\KantorPerwakilan::create([
+            'kode' => 'TSM',
+            'nama' => 'KP Tasikmalaya',
+        ]);
+        $region = Region::create([
+            'kabupaten_kota' => 'Kab. Garut',
+            'kantor_perwakilan_id' => $kp->id,
+        ]);
+        $officer = \App\Models\Officer::factory()->create([
+            'region_id' => $region->id,
+            'kantor_perwakilan_id' => $kp->id,
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'pa_number' => 'PA-EDIT-001',
+            'customer_name' => 'Nama Lama',
+            'region_id' => $region->id,
+            'kantor_perwakilan_id' => $kp->id,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.pa.update', $paOrder), [
+                'pa_number' => 'PA-EDIT-001',
+                'customer_id' => 'CUST-BARU',
+                'customer_name' => 'Nama Baru',
+                'contact_phone' => '081999888777',
+                'address' => 'Jl. Baru No. 9',
+                'region_id' => $region->id,
+                'kecamatan' => 'Garut Kota',
+                'kelurahan' => 'Sukagalih',
+                'pa_date' => now()->toDateString(),
+                'notes' => 'Diubah dari detail',
+                'current_officer_id' => null,
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status', 'PA PA-EDIT-001 berhasil diperbarui.');
+
+        $child = Region::query()
+            ->where('kabupaten_kota', 'Kab. Garut')
+            ->where('kecamatan', 'Garut Kota')
+            ->where('kelurahan', 'Sukagalih')
+            ->first();
+        $this->assertNotNull($child);
+        $this->assertSame($kp->id, $child->kantor_perwakilan_id);
+
+        // Petugas tidak berubah meski dikirim di body.
+        $this->assertDatabaseHas('pa_orders', [
+            'id' => $paOrder->id,
+            'customer_id' => 'CUST-BARU',
+            'customer_name' => 'Nama Baru',
+            'contact_phone' => '081999888777',
+            'address' => 'Jl. Baru No. 9',
+            'region_id' => $child->id,
+            'kantor_perwakilan_id' => $kp->id,
+            'notes' => 'Diubah dari detail',
+            'current_officer_id' => $officer->id,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+        ]);
+    }
+
+    public function test_pa_update_rejects_duplicate_pa_number(): void
+    {
+        $admin = $this->userWithRole('admin');
+        PaOrder::factory()->create(['pa_number' => 'PA-ADA']);
+        $paOrder = PaOrder::factory()->create(['pa_number' => 'PA-EDIT-002']);
+
+        $this->actingAs($admin)
+            ->from(route('admin.pa.show', $paOrder))
+            ->patch(route('admin.pa.update', $paOrder), [
+                'pa_number' => 'PA-ADA',
+                'customer_name' => 'Nama',
+                'pa_date' => now()->toDateString(),
+            ])
+            ->assertSessionHasErrors('pa_number');
+    }
+
+    public function test_officer_name_shown_only_when_pa_has_assignment(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $officer = \App\Models\Officer::factory()->create(['name' => 'Petugas Tampil']);
+        $unassigned = PaOrder::factory()->create([
+            'pa_number' => 'PA-TAMPIL-UNASSIGNED',
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'current_officer_id' => null,
+        ]);
+        $assigned = PaOrder::factory()->create([
+            'pa_number' => 'PA-TAMPIL-ASSIGNED',
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+        ]);
+        $done = PaOrder::factory()->create([
+            'pa_number' => 'PA-TAMPIL-DONE',
+            'current_status' => PaOrder::STATUS_DONE,
+            'current_officer_id' => $officer->id,
+        ]);
+
+        $response = $this->actingAs($admin)->get(route('admin.pa.index', ['search' => 'PA-TAMPIL']));
+        $response->assertOk()->assertSee('Petugas Tampil');
+
+        $this->actingAs($admin)
+            ->get(route('admin.pa.show', $unassigned))
+            ->assertOk()
+            ->assertDontSee('Petugas Tampil');
+
+        $this->actingAs($admin)
+            ->get(route('admin.pa.show', $assigned))
+            ->assertOk()
+            ->assertSee('Petugas Tampil');
+
+        $this->actingAs($admin)
+            ->get(route('admin.pa.show', $done))
+            ->assertOk()
+            ->assertSee('Petugas Tampil');
+    }
     private function userWithRole(string $roleName): User
     {
         $role = Role::create(['name' => $roleName]);

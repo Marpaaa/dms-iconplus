@@ -167,6 +167,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/pa/template', [PaOrderController::class, 'template'])->name('admin.pa.template');
         Route::post('/pa/import', [PaOrderController::class, 'import'])->name('admin.pa.import');
         Route::post('/pa', [PaOrderController::class, 'store'])->name('admin.pa.store');
+        Route::patch('/pa/{paOrder}', [PaOrderController::class, 'update'])->name('admin.pa.update');
         Route::patch('/pa/{paOrder}/coordinates', [PaOrderController::class, 'updateCoordinates'])->name('admin.pa.coordinates');
         Route::post('/pa/{paOrder}/geocode', [PaOrderController::class, 'queueGeocoding'])->name('admin.pa.geocode');
         Route::get('/pa/{paOrder}', [PaOrderController::class, 'show'])->name('admin.pa.show');

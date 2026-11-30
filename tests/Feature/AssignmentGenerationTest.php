@@ -451,4 +451,89 @@ class AssignmentGenerationTest extends TestCase
             'to_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
     }
+    public function test_unassigned_list_can_be_sorted_by_distance_from_kp(): void
+    {
+        $admin = $this->adminUser();
+        $office = KantorPerwakilan::create([
+            'nama' => 'KP Bandung',
+            'kode' => 'BDG',
+            'latitude' => -6.9175,
+            'longitude' => 107.6191,
+        ]);
+        $bandung = Region::create([
+            'kabupaten_kota' => 'Kota Bandung',
+            'kantor_perwakilan_id' => $office->id,
+        ]);
+
+        // PA jauh dibuat LEBIH TUA supaya urutan default (tertua) menaruhnya duluan.
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-JAUH-001',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'pa_date' => now()->subDays(20)->toDateString(),
+            'latitude' => -6.7063,
+            'longitude' => 108.5570,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-DEKAT-001',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'pa_date' => now()->subDays(2)->toDateString(),
+            'latitude' => -6.9200,
+            'longitude' => 107.6200,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
+            ->assertOk()
+            ->assertSeeInOrder(['PA-JAUH-001', 'PA-DEKAT-001']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'terdekat']))
+            ->assertOk()
+            ->assertSeeInOrder(['PA-DEKAT-001', 'PA-JAUH-001'])
+            ->assertSee('km dari KP');
+    }
+
+    public function test_unassigned_list_places_pa_without_coordinates_last_when_sorted_by_distance(): void
+    {
+        $admin = $this->adminUser();
+        $office = KantorPerwakilan::create([
+            'nama' => 'KP Bandung',
+            'kode' => 'BDG',
+            'latitude' => -6.9175,
+            'longitude' => 107.6191,
+        ]);
+        $bandung = Region::create([
+            'kabupaten_kota' => 'Kota Bandung',
+            'kantor_perwakilan_id' => $office->id,
+        ]);
+
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-TANPA-KOORD',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'pa_date' => now()->subDays(30)->toDateString(),
+            'latitude' => null,
+            'longitude' => null,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-DEKAT-002',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'pa_date' => now()->subDays(1)->toDateString(),
+            'latitude' => -6.9200,
+            'longitude' => 107.6200,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'terdekat']))
+            ->assertOk()
+            ->assertSeeInOrder(['PA-DEKAT-002', 'PA-TANPA-KOORD'])
+            ->assertSee('Tanpa koordinat');
+    }
 }
