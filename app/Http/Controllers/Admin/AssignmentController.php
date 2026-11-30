@@ -8,6 +8,7 @@ use App\Models\Assignment;
 use App\Models\KantorPerwakilan;
 use App\Models\Officer;
 use App\Models\PaOrder;
+use App\Services\RouteOrderingService;
 use App\Models\Region;
 use App\Services\WhatsappReminderService;
 use Illuminate\Http\Request;
@@ -89,9 +90,10 @@ class AssignmentController extends Controller
             $unassignedTotal = (clone $unassignedQuery)->count();
             $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')->limit(100)->get();
 
-            // Urutan Rute terdekat: greedy nearest-neighbor. Berangkat
-            // dari kantor KP, lalu tiap PA berikutnya adalah PA yang
-            // paling dekat dengan PA sebelumnya, supaya petugas
+            // Urutan Rute terdekat: greedy nearest-neighbor lewat
+            // RouteOrderingService (dipakai bersama halaman petugas).
+            // Berangkat dari kantor KP, lalu tiap PA berikutnya adalah
+            // PA yang paling dekat dengan PA sebelumnya, supaya petugas
             // mengunjungi alamat yang berdekatan secara berurutan dan
             // tidak bolak-balik. PA tanpa koordinat ditaruh paling
             // akhir. Kalau KP tidak punya koordinat, urutan tetap
@@ -101,25 +103,14 @@ class AssignmentController extends Controller
                 $kpLatitude = $selectedKantorPerwakilan->latitude;
                 $kpLongitude = $selectedKantorPerwakilan->longitude;
                 if (is_numeric($kpLatitude) && is_numeric($kpLongitude)) {
-                    $denganKoordinat = $unassignedPas->filter(fn ($pa) => is_numeric($pa->latitude) && is_numeric($pa->longitude));
-                    $tanpaKoordinat = $unassignedPas->reject(fn ($pa) => is_numeric($pa->latitude) && is_numeric($pa->longitude));
-                    $rute = collect();
-                    $latSaatIni = (float) $kpLatitude;
-                    $lngSaatIni = (float) $kpLongitude;
-                    $sisa = $denganKoordinat->values();
-                    while ($sisa->isNotEmpty()) {
-                        $terdekat = $sisa->sortBy(fn ($pa) => $this->haversineKm($latSaatIni, $lngSaatIni, $pa->latitude, $pa->longitude))->first();
-                        $terdekat->jarak_km = $this->haversineKm($latSaatIni, $lngSaatIni, $terdekat->latitude, $terdekat->longitude);
-                        $terdekat->jarak_dari_kp = $rute->isEmpty();
-                        $latSaatIni = (float) $terdekat->latitude;
-                        $lngSaatIni = (float) $terdekat->longitude;
-                        $rute->push($terdekat);
-                        $sisa = $sisa->reject(fn ($pa) => $pa->id === $terdekat->id)->values();
-                    }
-                    foreach ($tanpaKoordinat as $pa) {
-                        $pa->jarak_km = null;
-                    }
-                    $unassignedPas = $rute->concat($tanpaKoordinat)->values();
+                    $unassignedPas = RouteOrderingService::orderByRoute(
+                        $unassignedPas,
+                        (float) $kpLatitude,
+                        (float) $kpLongitude,
+                        fn ($pa) => is_numeric($pa->latitude) && is_numeric($pa->longitude)
+                            ? ['lat' => (float) $pa->latitude, 'lng' => (float) $pa->longitude]
+                            : null
+                    );
                 }
             }
         }
@@ -130,23 +121,6 @@ class AssignmentController extends Controller
         ));
     }
 
-    /**
-     * Jarak haversine (km) antara dua titik lat/lng. Null kalau salah
-     * satu koordinat tidak tersedia.
-     */
-    private function haversineKm(mixed $lat1, mixed $lng1, mixed $lat2, mixed $lng2): ?float
-    {
-        if (! is_numeric($lat1) || ! is_numeric($lng1) || ! is_numeric($lat2) || ! is_numeric($lng2)) {
-            return null;
-        }
-
-        $earthRadiusKm = 6371;
-        $dLat = deg2rad((float) $lat2 - (float) $lat1);
-        $dLng = deg2rad((float) $lng2 - (float) $lng1);
-        $a = sin($dLat / 2) ** 2 + cos(deg2rad((float) $lat1)) * cos(deg2rad((float) $lat2)) * sin($dLng / 2) ** 2;
-
-        return 2 * $earthRadiusKm * asin(min(1, sqrt($a)));
-    }
     /**
      * Template Excel batch PA (kolom pertama wajib: NO PA).
      * Admin tinggal isi, lalu upload di halaman Auto-Assignment.

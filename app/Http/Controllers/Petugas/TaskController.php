@@ -6,6 +6,8 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Petugas\CompletePaRequest;
 use App\Http\Requests\Petugas\KendalaPaRequest;
 use App\Models\Evidence;
+use App\Models\Officer;
+use App\Services\RouteOrderingService;
 use App\Models\FatPoint;
 use App\Models\KendalaReason;
 use App\Models\PaOrder;
@@ -40,6 +42,8 @@ class TaskController extends Controller
                 'nextTaskWazeUrl' => null,
                 'originLat' => null,
                 'originLng' => null,
+                'routeOrigin' => null,
+                'routeOriginName' => null,
                 'locationAccuracy' => null,
                 'workRouteUrl' => null,
                 'routeStopCount' => 0,
@@ -60,16 +64,40 @@ class TaskController extends Controller
             ->orderBy('current_status')
             ->get();
 
+        // Titik awal rute: lokasi petugas saat ini (query lat/lng dari
+        // geolocation halaman) kalau ada; kalau tidak, fallback ke
+        // koordinat kantor KP petugas itu; kalau KP juga tidak punya
+        // koordinat, urutan tetap seperti semula.
+        $officer = Officer::with('kantorPerwakilan')->find($officerId);
         $originLat = $this->normalizeCoordinate($request->query('lat'), -90, 90);
         $originLng = $this->normalizeCoordinate($request->query('lng'), -180, 180);
+        $routeOrigin = null;
+        $routeOriginName = null;
+
+        if ($originLat !== null && $originLng !== null) {
+            $routeOrigin = 'lokasi';
+        } else {
+            $kantor = $officer?->kantorPerwakilan;
+            if ($kantor !== null && is_numeric($kantor->latitude) && is_numeric($kantor->longitude)) {
+                $originLat = (float) $kantor->latitude;
+                $originLng = (float) $kantor->longitude;
+                $routeOrigin = 'kp';
+                $routeOriginName = $kantor->nama;
+            }
+        }
 
         $routeTasks = $tasks->filter(fn (PaOrder $task) => $this->isRouteTask($task))->values();
 
         if ($originLat !== null && $originLng !== null) {
-            $routeTasks = $this->applyNearestRouteOrder($routeTasks, $originLat, $originLng);
+            $routeTasks = RouteOrderingService::orderByRoute(
+                $routeTasks,
+                $originLat,
+                $originLng,
+                fn (PaOrder $task) => $this->taskCoordinates($task)
+            );
         }
 
-        $routeData = $this->buildRouteData($routeTasks, $originLat, $originLng, $request->query('accuracy'));
+        $routeData = $this->buildRouteData($routeTasks, $originLat, $originLng, $request->query('accuracy'), $routeOrigin);
         $tasks = $routeTasks->concat($tasks->reject(fn (PaOrder $task) => $this->isRouteTask($task)))->values();
         $nextTask = $routeTasks->first();
         $nextTaskNavigationUrl = $this->buildMapsDirectionUrl($nextTask, $originLat, $originLng);
@@ -97,6 +125,8 @@ class TaskController extends Controller
             'routeStopCount' => $routeTasks->count(),
             'originLat' => $originLat,
             'originLng' => $originLng,
+            'routeOrigin' => $routeOrigin,
+            'routeOriginName' => $routeOriginName,
             'locationAccuracy' => $this->normalizeCoordinate($request->query('accuracy'), 0, 100000),
         ]);
     }
@@ -110,49 +140,7 @@ class TaskController extends Controller
         ], true);
     }
 
-    private function applyNearestRouteOrder($tasks, float $originLat, float $originLng)
-    {
-        $remaining = $tasks->values();
-        $ordered = collect();
-        $currentLocation = ['lat' => $originLat, 'lng' => $originLng];
-
-        while ($remaining->isNotEmpty()) {
-            $nearestTask = null;
-            $nearestDistance = PHP_FLOAT_MAX;
-
-            foreach ($remaining as $task) {
-                $coordinates = $this->taskCoordinates($task);
-
-                if ($coordinates === null) {
-                    continue;
-                }
-
-                $distance = $this->haversineDistance(
-                    $currentLocation['lat'],
-                    $currentLocation['lng'],
-                    $coordinates['lat'],
-                    $coordinates['lng']
-                );
-
-                if ($distance < $nearestDistance) {
-                    $nearestTask = $task;
-                    $nearestDistance = $distance;
-                }
-            }
-
-            if ($nearestTask === null) {
-                return $ordered->concat($remaining)->values();
-            }
-
-            $ordered->push($nearestTask);
-            $currentLocation = $this->taskCoordinates($nearestTask);
-            $remaining = $remaining->reject(fn (PaOrder $task) => $task->is($nearestTask))->values();
-        }
-
-        return $ordered;
-    }
-
-    private function buildRouteData($tasks, ?float $originLat, ?float $originLng, mixed $accuracy = null): array
+    private function buildRouteData($tasks, ?float $originLat, ?float $originLng, mixed $accuracy = null, ?string $routeOrigin = null): array
     {
         if ($originLat === null || $originLng === null) {
             return [];
@@ -160,16 +148,7 @@ class TaskController extends Controller
 
         $routeData = [];
 
-        $previousLocation = $originLat !== null && $originLng !== null
-            ? ['lat' => $originLat, 'lng' => $originLng]
-            : null;
-
         foreach ($tasks as $index => $task) {
-            $coordinates = $this->taskCoordinates($task);
-            $distance = $previousLocation === null || $coordinates === null
-                ? 'Jarak belum presisi'
-                : $this->distanceLabel($task, $previousLocation['lat'], $previousLocation['lng']);
-
             $detailQuery = array_filter([
                 'lat' => $originLat,
                 'lng' => $originLng,
@@ -178,15 +157,36 @@ class TaskController extends Controller
 
             $routeData[$task->id] = [
                 'order' => $index + 1,
-                'distance' => $distance,
+                'distance' => $this->routeDistanceLabel($task, $routeOrigin),
                 'detail_url' => route('petugas.tasks.show', $task)
                     . ($detailQuery === [] ? '' : '?' . http_build_query($detailQuery)),
             ];
-
-            $previousLocation = $coordinates;
         }
 
         return $routeData;
+    }
+
+    /**
+     * Label jarak satu tugas di rute: jarak dari titik sebelumnya.
+     * Tugas pertama diukur dari titik awal (lokasi petugas / KP),
+     * tugas berikutnya dari tugas sebelumnya, tugas tanpa koordinat
+     * tampil 'Tanpa koordinat'.
+     */
+    private function routeDistanceLabel(PaOrder $task, ?string $routeOrigin): string
+    {
+        $distanceKm = $task->jarak_km ?? null;
+
+        if ($distanceKm === null) {
+            return 'Tanpa koordinat';
+        }
+
+        $label = RouteOrderingService::formatDistance($distanceKm);
+
+        if ($task->jarak_dari_awal ?? false) {
+            return $label . ($routeOrigin === 'kp' ? ' dari KP' : ' dari lokasimu');
+        }
+
+        return $label . ' dari tugas sebelumnya';
     }
 
     private function taskCoordinates(PaOrder $task): ?array
@@ -206,33 +206,6 @@ class TaskController extends Controller
         }
 
         return null;
-    }
-
-    private function haversineDistance(float $lat1, float $lng1, float $lat2, float $lng2): float
-    {
-        $earthRadiusKm = 6371;
-        $dLat = deg2rad($lat2 - $lat1);
-        $dLng = deg2rad($lng2 - $lng1);
-
-        $a = sin($dLat / 2) * sin($dLat / 2)
-            + cos(deg2rad($lat1)) * cos(deg2rad($lat2)) * sin($dLng / 2) * sin($dLng / 2);
-
-        return 2 * $earthRadiusKm * atan2(sqrt($a), sqrt(1 - $a));
-    }
-
-    private function distanceLabel(PaOrder $task, float $originLat, float $originLng): string
-    {
-        $coordinates = $this->taskCoordinates($task);
-
-        if ($coordinates === null) {
-            return 'Lokasi belum presisi';
-        }
-
-        $distanceKm = $this->haversineDistance($originLat, $originLng, $coordinates['lat'], $coordinates['lng']);
-
-        return $distanceKm < 1
-            ? '≈ ' . round($distanceKm * 1000) . ' m'
-            : '≈ ' . round($distanceKm, 1) . ' km';
     }
 
     private function normalizeCoordinate(mixed $value, float $minimum, float $maximum): ?float
@@ -344,7 +317,12 @@ class TaskController extends Controller
             ->get();
 
         if ($originLat !== null && $originLng !== null) {
-            $tasks = $this->applyNearestRouteOrder($tasks, $originLat, $originLng);
+            $tasks = RouteOrderingService::orderByRoute(
+                $tasks,
+                $originLat,
+                $originLng,
+                fn (PaOrder $task) => $this->taskCoordinates($task)
+            );
         }
 
         $nextTask = $tasks->first();
@@ -627,7 +605,12 @@ class TaskController extends Controller
             ->get();
 
         if ($originLat !== null && $originLng !== null) {
-            $nextTask = $this->applyNearestRouteOrder($nextTask, $originLat, $originLng);
+            $nextTask = RouteOrderingService::orderByRoute(
+                $nextTask,
+                $originLat,
+                $originLng,
+                fn (PaOrder $task) => $this->taskCoordinates($task)
+            );
         }
 
         $locationRoute = $nextTask->first();

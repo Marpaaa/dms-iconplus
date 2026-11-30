@@ -60,25 +60,16 @@ class PetugasHistoryTest extends TestCase
             'is_active' => true,
         ]);
 
-        $near = Region::create([
-            'kabupaten_kota' => 'Bandung',
-            'lat' => -6.900,
-            'lng' => 107.620,
-        ]);
-        $mid = Region::create([
-            'kabupaten_kota' => 'Bandung Barat',
-            'lat' => -6.900,
-            'lng' => 107.630,
-        ]);
-        $far = Region::create([
-            'kabupaten_kota' => 'Cimahi',
-            'lat' => -6.900,
-            'lng' => 107.600,
-        ]);
+        $near = Region::create(['kabupaten_kota' => 'Bandung']);
+        $mid = Region::create(['kabupaten_kota' => 'Bandung Barat']);
+        $far = Region::create(['kabupaten_kota' => 'Cimahi']);
 
+        // Koordinat langsung di PA (regions sudah tidak punya lat/lng).
         $nearestPa = PaOrder::factory()->create([
             'pa_number' => 'PA-ROUTE-NEAR',
             'region_id' => $near->id,
+            'latitude' => -6.900,
+            'longitude' => 107.620,
             'current_status' => PaOrder::STATUS_ASSIGNED,
             'current_officer_id' => $officer->id,
             'assigned_date' => now()->toDateString(),
@@ -86,6 +77,8 @@ class PetugasHistoryTest extends TestCase
         $middlePa = PaOrder::factory()->create([
             'pa_number' => 'PA-ROUTE-MID',
             'region_id' => $mid->id,
+            'latitude' => -6.900,
+            'longitude' => 107.630,
             'current_status' => PaOrder::STATUS_ASSIGNED,
             'current_officer_id' => $officer->id,
             'assigned_date' => now()->toDateString(),
@@ -93,6 +86,8 @@ class PetugasHistoryTest extends TestCase
         $farthestPa = PaOrder::factory()->create([
             'pa_number' => 'PA-ROUTE-FAR',
             'region_id' => $far->id,
+            'latitude' => -6.900,
+            'longitude' => 107.600,
             'current_status' => PaOrder::STATUS_ASSIGNED,
             'current_officer_id' => $officer->id,
             'assigned_date' => now()->toDateString(),
@@ -116,14 +111,197 @@ class PetugasHistoryTest extends TestCase
             && $numbers[2] === $farthestPa->pa_number
             && $numbers[3] === $completedPa->pa_number;
         });
+        $response->assertViewHas('routeOrigin', 'lokasi');
         $response->assertViewHas('routeData', function ($routeData) use ($nearestPa, $middlePa, $farthestPa) {
             return $routeData[$nearestPa->id]['order'] === 1
             && $routeData[$middlePa->id]['order'] === 2
             && $routeData[$farthestPa->id]['order'] === 3
-            && $routeData[$middlePa->id]['distance'] === '≈ 1.1 km';
+            && $routeData[$nearestPa->id]['distance'] === '±1,1 km dari lokasimu'
+            && $routeData[$middlePa->id]['distance'] === '±1,1 km dari tugas sebelumnya';
         });
         $response->assertSee('Buka rute lengkap (3 stop)');
         $response->assertSee('waypoints=', false);
+    }
+
+    public function test_petugas_dashboard_orders_tasks_as_greedy_route_not_pure_distance_from_origin(): void
+    {
+        Role::query()->create(['name' => 'petugas']);
+
+        $user = User::factory()->create([
+            'role_id' => Role::where('name', 'petugas')->value('id'),
+            'is_active' => true,
+        ]);
+
+        $officer = \App\Models\Officer::factory()->create([
+            'user_id' => $user->id,
+            'is_active' => true,
+        ]);
+
+        $region = Region::create(['kabupaten_kota' => 'Bandung']);
+
+        // Jarak dari titik awal (0,0): A = 222 km, C = 278 km, B = 401 km,
+        // jadi urutan jarak murni adalah A, C, B. Tapi rute greedy
+        // berangkat ke A, lalu dari A ke B (334 km) lebih dekat daripada
+        // ke C (352 km), jadi urutan rute adalah A, B, C.
+        $paA = PaOrder::factory()->create([
+            'pa_number' => 'PA-RUTE-A',
+            'region_id' => $region->id,
+            'latitude' => 2,
+            'longitude' => 0,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+        $paB = PaOrder::factory()->create([
+            'pa_number' => 'PA-RUTE-B',
+            'region_id' => $region->id,
+            'latitude' => 2,
+            'longitude' => 3,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+        $paC = PaOrder::factory()->create([
+            'pa_number' => 'PA-RUTE-C',
+            'region_id' => $region->id,
+            'latitude' => 0,
+            'longitude' => 2.5,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('petugas.tasks.index', ['lat' => 0, 'lng' => 0]));
+
+        $response->assertOk();
+        $response->assertViewHas('routeOrigin', 'lokasi');
+        $response->assertViewHas('tasks', function ($tasks) use ($paA, $paB, $paC) {
+            return $tasks->pluck('pa_number')->all() === [$paA->pa_number, $paB->pa_number, $paC->pa_number];
+        });
+        $response->assertViewHas('routeData', function ($routeData) use ($paA, $paB) {
+            return $routeData[$paA->id]['order'] === 1
+                && str_contains($routeData[$paA->id]['distance'], 'dari lokasimu')
+                && $routeData[$paB->id]['order'] === 2
+                && str_contains($routeData[$paB->id]['distance'], 'dari tugas sebelumnya');
+        });
+        $response->assertSee('Diurutkan sebagai rute dari lokasimu');
+    }
+
+    public function test_petugas_dashboard_falls_back_to_kantor_kp_as_route_origin_without_location(): void
+    {
+        Role::query()->create(['name' => 'petugas']);
+
+        $user = User::factory()->create([
+            'role_id' => Role::where('name', 'petugas')->value('id'),
+            'is_active' => true,
+        ]);
+
+        $office = \App\Models\KantorPerwakilan::create([
+            'nama' => 'KP Bandung',
+            'kode' => 'BDG',
+            'latitude' => 0,
+            'longitude' => 0,
+        ]);
+        $officer = \App\Models\Officer::factory()->create([
+            'user_id' => $user->id,
+            'kantor_perwakilan_id' => $office->id,
+            'is_active' => true,
+        ]);
+
+        $region = Region::create([
+            'kabupaten_kota' => 'Bandung',
+            'kantor_perwakilan_id' => $office->id,
+        ]);
+
+        // Titik awal = kantor KP (0,0): urutan rute sama seperti dari
+        // lokasi (0,0), yaitu A, B, C — bukan jarak murni A, C, B.
+        $paA = PaOrder::factory()->create([
+            'pa_number' => 'PA-KP-A',
+            'region_id' => $region->id,
+            'latitude' => 2,
+            'longitude' => 0,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+        $paB = PaOrder::factory()->create([
+            'pa_number' => 'PA-KP-B',
+            'region_id' => $region->id,
+            'latitude' => 2,
+            'longitude' => 3,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+        $paC = PaOrder::factory()->create([
+            'pa_number' => 'PA-KP-C',
+            'region_id' => $region->id,
+            'latitude' => 0,
+            'longitude' => 2.5,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+
+        // Tanpa query lat/lng: titik awal harus jatuh ke kantor KP.
+        $response = $this->actingAs($user)->get(route('petugas.tasks.index'));
+
+        $response->assertOk();
+        $response->assertViewHas('routeOrigin', 'kp');
+        $response->assertViewHas('tasks', function ($tasks) use ($paA, $paB, $paC) {
+            return $tasks->pluck('pa_number')->all() === [$paA->pa_number, $paB->pa_number, $paC->pa_number];
+        });
+        $response->assertViewHas('routeData', function ($routeData) use ($paA) {
+            return str_contains($routeData[$paA->id]['distance'], 'dari KP');
+        });
+        $response->assertSee('Diurutkan sebagai rute dari kantor KP Bandung');
+    }
+
+    public function test_petugas_dashboard_places_task_without_coordinates_last_in_route(): void
+    {
+        Role::query()->create(['name' => 'petugas']);
+
+        $user = User::factory()->create([
+            'role_id' => Role::where('name', 'petugas')->value('id'),
+            'is_active' => true,
+        ]);
+
+        $officer = \App\Models\Officer::factory()->create([
+            'user_id' => $user->id,
+            'is_active' => true,
+        ]);
+
+        $region = Region::create(['kabupaten_kota' => 'Bandung']);
+
+        $withCoordinates = PaOrder::factory()->create([
+            'pa_number' => 'PA-RUTE-KOORD',
+            'region_id' => $region->id,
+            'latitude' => 2,
+            'longitude' => 0,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+        $withoutCoordinates = PaOrder::factory()->create([
+            'pa_number' => 'PA-RUTE-TANPA-KOORD',
+            'region_id' => $region->id,
+            'latitude' => null,
+            'longitude' => null,
+            'kantor_perwakilan_id' => null,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('petugas.tasks.index', ['lat' => 0, 'lng' => 0]));
+
+        $response->assertOk();
+        $response->assertViewHas('tasks', function ($tasks) use ($withCoordinates, $withoutCoordinates) {
+            return $tasks->pluck('pa_number')->all() === [$withCoordinates->pa_number, $withoutCoordinates->pa_number];
+        });
+        $response->assertViewHas('routeData', function ($routeData) use ($withoutCoordinates) {
+            return $routeData[$withoutCoordinates->id]['distance'] === 'Tanpa koordinat';
+        });
     }
 
     public function test_petugas_dashboard_includes_active_carry_over_but_not_old_completed_tasks(): void

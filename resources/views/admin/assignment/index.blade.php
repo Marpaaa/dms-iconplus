@@ -188,7 +188,7 @@
 							</label>
 							<span class="shrink-0 text-xs font-semibold text-slate-500">
 									@if ($sort === 'rute')
-										{{ $pa->jarak_km !== null ? '±' . number_format($pa->jarak_km, 1, ',', '.') . ' km ' . (($pa->jarak_dari_kp ?? false) ? 'dari KP' : 'dari PA sebelumnya') : 'Tanpa koordinat' }}
+										{{ $pa->jarak_km !== null ? '±' . number_format($pa->jarak_km, 1, ',', '.') . ' km ' . (($pa->jarak_dari_awal ?? false) ? 'dari KP' : 'dari PA sebelumnya') : 'Tanpa koordinat' }}
 									@else
 										{{ $pa->aging }} hari
 									@endif

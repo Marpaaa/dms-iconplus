@@ -6,6 +6,8 @@
     $subtitle = 'Eksekusi deaktivasi hari ini';
     $completion = $target > 0 ? round(($progress / $target) * 100) : 0;
     $routeData = $routeData ?? [];
+    $routeOrigin = $routeOrigin ?? null;
+    $routeOriginName = $routeOriginName ?? null;
 @endphp
 
 @section('title', 'Tugas Saya')
@@ -71,12 +73,19 @@
                         @if ($nextTask) <span class="font-normal text-slate-500">· berikutnya {{ $nextTask->pa_number }}</span> @endif
                     </p>
                     <p id="route-location-status" class="mt-1 text-xs text-slate-500">
-                        @if ($originLat !== null && $originLng !== null)
+                        @if ($routeOrigin === 'lokasi')
                             Lokasi aktif: {{ number_format($originLat, 5) }}, {{ number_format($originLng, 5) }}@if ($locationAccuracy !== null) · akurasi ±{{ round($locationAccuracy) }} m @endif
+                        @elseif ($routeOrigin === 'kp')
+                            Rute diurutkan dari kantor {{ $routeOriginName }}. Ketuk "Gunakan lokasi saya" untuk rute dari lokasimu.
                         @else
                             Lokasi belum digunakan; urutan mengikuti data wilayah.
                         @endif
                     </p>
+                    @if ($routeOrigin === 'lokasi')
+                        <p class="mt-1 text-xs font-semibold text-sky-700">Diurutkan sebagai rute dari lokasimu — ikuti nomor urut dari atas ke bawah.</p>
+                    @elseif ($routeOrigin === 'kp')
+                        <p class="mt-1 text-xs font-semibold text-sky-700">Diurutkan sebagai rute dari kantor {{ $routeOriginName }} — ikuti nomor urut dari atas ke bawah.</p>
+                    @endif
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <button id="route-location-button" type="button" class="inline-flex min-h-10 items-center rounded-xl border border-sky-200 bg-white px-3 py-2 text-xs font-bold text-sky-700 hover:bg-sky-100">Gunakan lokasi saya</button>
@@ -115,7 +124,7 @@
                     button.disabled = false;
                     button.textContent = 'Coba lokasi lagi';
                     status.textContent = error.code === error.PERMISSION_DENIED
-                        ? 'Izin lokasi ditolak. Rute tetap memakai koordinat wilayah.'
+                        ? 'Izin lokasi ditolak. Rute tetap memakai koordinat kantor KP.'
                         : 'Lokasi tidak berhasil diperoleh. Periksa GPS dan coba lagi.';
                 }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
             });
