@@ -192,7 +192,7 @@ class RegionOfficeHierarchyTest extends TestCase
         $this->assertSame('Kantor Perwakilan Tasikmalaya', $office->fresh()->office_name);
     }
 
-    public function test_admin_can_assign_kp_and_coordinates_to_region(): void
+    public function test_admin_can_assign_kp_to_region(): void
     {
         $admin = User::factory()->create([
             'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
@@ -205,8 +205,6 @@ class RegionOfficeHierarchyTest extends TestCase
                 'kabupaten_kota' => 'Kab. Garut',
                 'parent_group' => 'KP Tasikmalaya',
                 'kantor_perwakilan_id' => $tasikmalaya->id,
-                'lat' => -7.2167,
-                'lng' => 107.9,
             ])
             ->assertRedirect();
 

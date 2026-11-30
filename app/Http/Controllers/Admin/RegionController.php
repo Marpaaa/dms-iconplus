@@ -34,15 +34,14 @@ class RegionController extends Controller
             'parent_group' => ['nullable', 'string', 'max:100'],
             'office_code' => ['nullable', 'string', 'max:50'],
             'office_name' => ['nullable', 'string', 'max:150'],
-            'level' => ['nullable', 'in:office,kabupaten_kota,kecamatan,kelurahan'],
+            'level' => ['nullable', 'in:kabupaten_kota,kecamatan,kelurahan'],
             'parent_region_id' => ['nullable', 'exists:regions,id'],
-            'is_office' => ['nullable', 'boolean'],
             'kantor_perwakilan_id' => ['nullable', 'exists:kantor_perwakilan,id'],
-            'lat' => ['nullable', 'numeric', 'between:-90,90'],
-            'lng' => ['nullable', 'numeric', 'between:-180,180'],
         ]);
 
-        Region::create($request->boolean('is_office') ? $data : array_merge($data, ['is_office' => false]));
+        // Wilayah hanya untuk grouping PA/petugas: bukan kantor, tanpa
+        // koordinat. Koordinat adanya di alamat PA dan di Kantor Perwakilan.
+        Region::create(array_merge($data, ['is_office' => false]));
 
         return back()->with('status', 'Wilayah berhasil ditambahkan.');
     }

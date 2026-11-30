@@ -60,7 +60,6 @@
 					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Level</label>
 					<select name="level" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
 						<option value="">Pilih level</option>
-						<option value="office">Kantor</option>
 						<option value="kabupaten_kota">Kabupaten/Kota</option>
 						<option value="kecamatan">Kecamatan</option>
 						<option value="kelurahan">Kelurahan</option>
@@ -78,21 +77,6 @@
 							<option value="{{ $kp->id }}">{{ $kp->nama }}</option>
 						@endforeach
 					</select>
-				</div>
-				<div class="md:col-span-1">
-					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Latitude</label>
-					<input type="number" step="0.0001" name="lat" placeholder="Contoh: -7.2167" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
-				</div>
-				<div class="md:col-span-1">
-					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Longitude</label>
-					<input type="number" step="0.0001" name="lng" placeholder="Contoh: 107.9000" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none">
-				</div>
-				<div class="flex items-end md:col-span-1">
-					<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Apakah kantor?</label>
-					<label class="flex h-[42px] items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-						<input type="checkbox" name="is_office" value="1" class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
-						<span>Kantor</span>
-					</label>
 				</div>
 				<div class="flex items-end md:col-span-1">
 					<button type="submit" class="w-full rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Tambah wilayah</button>
