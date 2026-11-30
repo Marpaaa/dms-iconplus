@@ -142,6 +142,34 @@
 			</section>
 		</div>
 
+		{{-- Daftar PA yang belum ditugaskan di KP ini --}}
+		<section class="page-panel mt-5 p-5">
+			<div class="mb-4 flex items-center justify-between gap-3">
+				<div>
+					<h3 class="text-lg font-bold text-slate-900">PA Belum Ditugaskan</h3>
+					<p class="text-xs text-slate-400">Semua PA berstatus UNASSIGNED di {{ $selectedKantorPerwakilan->nama }} — termasuk yang tidak ada di file batch.</p>
+				</div>
+				<span class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ $unassignedTotal }} PA</span>
+			</div>
+			@if ($unassignedPas->isEmpty())
+				<p class="text-sm text-slate-400">Tidak ada PA yang belum ditugaskan di KP ini.</p>
+			@else
+				<div class="max-h-80 space-y-2 overflow-y-auto">
+					@foreach ($unassignedPas as $pa)
+						<div class="flex items-center justify-between border-b border-slate-100 pb-2 text-sm">
+							<div>
+								<p class="font-semibold text-slate-700">{{ $pa->pa_number }}</p>
+								<p class="text-xs text-slate-400">{{ $pa->region?->kabupaten_kota ?? '-' }} · {{ $pa->customer_id ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</p>
+							</div>
+							<span class="text-xs font-semibold text-slate-500">{{ $pa->aging }} hari</span>
+						</div>
+					@endforeach
+				</div>
+				@if ($unassignedTotal > $unassignedPas->count())
+					<p class="mt-3 text-xs text-slate-400">Menampilkan {{ $unassignedPas->count() }} dari {{ $unassignedTotal }} PA.</p>
+				@endif
+			@endif
+		</section>
 		<form id="generate-form" method="POST" action="{{ route('admin.assignments.generate') }}" class="mt-5 rounded-2xl border border-sky-200 bg-sky-50 p-5">
 			@csrf
 			<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">

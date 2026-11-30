@@ -53,8 +53,27 @@ class AssignmentController extends Controller
                 ->get();
         }
 
+        // Daftar PA yang belum ditugaskan di KP ini (di luar file batch pun
+        // ikut tampil) supaya admin bisa melihat antrean yang tersisa.
+        $unassignedPas = collect();
+        $unassignedTotal = 0;
+        if ($selectedKantorPerwakilan) {
+            $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
+            $unassignedQuery = PaOrder::with('region')
+                ->where('current_status', PaOrder::STATUS_UNASSIGNED)
+                ->where(function ($query) use ($selectedKantorPerwakilan, $regionIds) {
+                    $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id);
+                    if ($regionIds !== []) {
+                        $query->orWhereIn('region_id', $regionIds);
+                    }
+                });
+            $unassignedTotal = (clone $unassignedQuery)->count();
+            $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')->limit(100)->get();
+        }
+
         return view('admin.assignment.index', compact(
-            'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas'
+            'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas',
+            'unassignedPas', 'unassignedTotal'
         ));
     }
 

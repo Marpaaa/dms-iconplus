@@ -120,6 +120,16 @@ class AssignmentGenerationTest extends TestCase
             'current_officer_id' => $officerA->id,
             'assigned_date' => now()->toDateString(),
         ]);
+        // PA ke-5: UNASSIGNED di KP ini tapi tidak ada di file batch,
+        // tetap tampil di daftar PA Belum Ditugaskan.
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-BATCH-005',
+            'region_id' => $bandung->id,
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'current_officer_id' => null,
+            'assigned_date' => null,
+        ]);
 
         // Langkah 1: upload batch (2 siap, 1 di luar KP, 1 sudah ditugaskan,
         // 1 belum ada di Master PA -> dibuat baru lalu ikut dibagikan)
@@ -148,6 +158,8 @@ class AssignmentGenerationTest extends TestCase
             ->assertSee('PA-BATCH-002')
             ->assertSee('PA-BATCH-999')
             ->assertSee('PA baru di Master PA')
+            ->assertSee('PA Belum Ditugaskan')
+            ->assertSee('PA-BATCH-005')
             ->assertSee('Di luar wilayah')
             ->assertSee('Sudah ASSIGNED')
             ->assertDontSee('Tidak ditemukan')
