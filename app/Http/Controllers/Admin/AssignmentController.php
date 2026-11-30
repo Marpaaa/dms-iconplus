@@ -28,7 +28,6 @@ class AssignmentController extends Controller
         $selectedKantorPerwakilan = $request->filled('kantor_perwakilan_id')
             ? $kantorPerwakilan->firstWhere('id', $request->integer('kantor_perwakilan_id'))
             : null;
-        $target = max(1, min($request->integer('target_per_officer') ?: 20, 100));
         $officers = collect();
         $batch = session('assignment_batch');
 
@@ -42,8 +41,6 @@ class AssignmentController extends Controller
                         $query->orWhereIn('region_id', $regionIds);
                     }
                 })
-                ->withCount(['currentPaOrders as carry_over_count' => fn ($query) => $query
-                    ->whereIn('current_status', [PaOrder::STATUS_ASSIGNED, PaOrder::STATUS_ON_PROGRESS])])
                 ->orderBy('name')
                 ->get();
         }
@@ -57,7 +54,7 @@ class AssignmentController extends Controller
         }
 
         return view('admin.assignment.index', compact(
-            'kantorPerwakilan', 'selectedKantorPerwakilan', 'target', 'officers', 'batch', 'batchPas'
+            'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas'
         ));
     }
 
@@ -88,7 +85,8 @@ class AssignmentController extends Controller
             ['3. Satu baris = satu PA.'],
             ['4. Upload file ini di halaman Auto-Assignment, pilih KP, lalu pilih petugas.'],
             ['5. Hanya PA berstatus UNASSIGNED di KP yang dipilih yang bisa dibagikan.'],
-            ['6. PA yang tidak ditemukan, sudah ditugaskan, atau di luar KP akan dilewati dan dilaporkan.'],
+            ['6. PA yang belum ada di Master Data PA akan dibuat baru (status UNASSIGNED, wilayah kosong) dan langsung masuk Master PA.'],
+            ['7. PA yang sudah ditugaskan atau di luar KP akan dilewati dan dilaporkan.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -102,8 +100,10 @@ class AssignmentController extends Controller
 
     /**
      * Langkah 1 alur baru: upload file Excel batch PA + pilih KP.
-     * File dibaca, nomor PA dicocokkan ke Master Data PA, hasilnya
-     * disimpan di session untuk langkah generate.
+     * File dibaca, nomor PA dicocokkan ke Master Data PA; PA yang
+     * belum ada dibuat baru (UNASSIGNED, KP terpilih, wilayah kosong)
+     * supaya langsung masuk Master PA. Hasilnya disimpan di session
+     * untuk langkah generate.
      */
     public function batchPreview(Request $request)
     {
@@ -117,14 +117,14 @@ class AssignmentController extends Controller
         $office = KantorPerwakilan::findOrFail($data['kantor_perwakilan_id']);
 
         try {
-            $paNumbers = $this->readPaNumbersFromFile($request->file('pa_file'));
+            $batchRows = $this->readBatchRowsFromFile($request->file('pa_file'));
         } catch (\Throwable) {
             return back()->withErrors([
                 'pa_file' => 'File tidak bisa dibaca sebagai Excel/CSV. Pakai template Excel yang sudah disediakan.',
             ]);
         }
 
-        if ($paNumbers === []) {
+        if ($batchRows === []) {
             return back()->withErrors([
                 'pa_file' => 'File tidak berisi nomor PA. Pakai template Excel (kolom pertama: NO PA).',
             ]);
@@ -132,8 +132,8 @@ class AssignmentController extends Controller
 
         $regionIds = $office->regions()->pluck('regions.id')->all();
         $lookupNumbers = array_values(array_unique(array_merge(
-            $paNumbers,
-            array_map(fn ($number) => mb_strtoupper($number), $paNumbers)
+            array_column($batchRows, 'pa_number'),
+            array_map(fn ($number) => mb_strtoupper($number), array_column($batchRows, 'pa_number'))
         )));
         $orders = PaOrder::with('region')
             ->whereIn('pa_number', $lookupNumbers)
@@ -142,8 +142,10 @@ class AssignmentController extends Controller
 
         $paIds = [];
         $skipped = [];
+        $createdCount = 0;
         $seen = [];
-        foreach ($paNumbers as $number) {
+        foreach ($batchRows as $row) {
+            $number = $row['pa_number'];
             $key = mb_strtoupper(trim($number));
 
             if (isset($seen[$key])) {
@@ -154,8 +156,25 @@ class AssignmentController extends Controller
             $pa = $orders->get($key);
 
             if (! $pa) {
-                $skipped[] = ['pa_number' => $number, 'alasan' => 'Tidak ditemukan di Master Data PA'];
-                continue;
+                // PA belum ada di Master Data PA: buat baru supaya
+                // langsung masuk Master PA (UNASSIGNED, KP terpilih,
+                // wilayah kosong — bisa dilengkapi di Master PA).
+                $pa = PaOrder::firstOrCreate(
+                    ['pa_number' => $number],
+                    [
+                        'customer_id' => $row['customer_id'],
+                        'customer_name' => $row['customer_id'] ?: $number,
+                        'notes' => $row['notes'],
+                        'kantor_perwakilan_id' => $office->id,
+                        'region_id' => null,
+                        'pa_date' => now()->toDateString(),
+                        'current_status' => PaOrder::STATUS_UNASSIGNED,
+                    ]
+                );
+
+                if ($pa->wasRecentlyCreated) {
+                    $createdCount++;
+                }
             }
 
             $inScope = (int) $pa->kantor_perwakilan_id === $office->id
@@ -178,22 +197,28 @@ class AssignmentController extends Controller
             'kantor_perwakilan_id' => $office->id,
             'pa_ids' => $paIds,
             'skipped' => $skipped,
+            'created_count' => $createdCount,
         ]]);
+
+        $status = count($paIds) . ' PA siap dibagikan';
+        if ($createdCount > 0) {
+            $status .= ' (' . $createdCount . ' baru masuk Master PA)';
+        }
+        $status .= ', ' . count($skipped) . ' dilewati. Pilih petugas lalu Generate Tugas.';
 
         return redirect()
             ->route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id])
-            ->with('status', count($paIds) . ' PA siap dibagikan, ' . count($skipped) . ' dilewati. Pilih petugas lalu Generate Tugas.');
+            ->with('status', $status);
     }
 
     /**
      * Langkah 2 alur baru: bagikan PA dari file batch ke petugas
-     * yang dipilih, round-robin dengan kuota target per petugas
-     * (target dikurangi pekerjaan yang masih berjalan).
+     * yang dipilih, round-robin tanpa batas kuota — semua PA di
+     * batch dibagi rata ke petugas yang dicentang.
      */
     public function generate(GenerateAssignmentRequest $request)
     {
         $data = $request->validated();
-        $target = $request->targetPerOfficer();
         $office = KantorPerwakilan::findOrFail($data['kantor_perwakilan_id']);
         $batch = session('assignment_batch');
 
@@ -222,32 +247,20 @@ class AssignmentController extends Controller
             ]);
         }
 
-        $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids'], $target));
+        $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids']));
         session()->forget('assignment_batch');
 
         $message = "{$result['assigned']} PA berhasil dibagikan ke {$result['officers_count']} petugas di {$office->nama}.";
 
         if ($result['skipped'] > 0) {
-            $message .= " {$result['skipped']} PA dilewati (kuota petugas habis atau PA sudah tidak UNASSIGNED saat diproses).";
+            $message .= " {$result['skipped']} PA dilewati (sudah tidak UNASSIGNED saat diproses).";
         }
 
         return back()->with('status', $message);
     }
 
-    private function runBatchGenerate(Collection $officers, array $paIds, int $target): array
+    private function runBatchGenerate(Collection $officers, array $paIds): array
     {
-        $carryOverCounts = PaOrder::whereIn('current_officer_id', $officers->pluck('id'))
-            ->whereIn('current_status', [PaOrder::STATUS_ASSIGNED, PaOrder::STATUS_ON_PROGRESS])
-            ->selectRaw('current_officer_id, COUNT(*) as total')
-            ->groupBy('current_officer_id')
-            ->pluck('total', 'current_officer_id');
-
-        $quotas = [];
-        foreach ($officers as $officer) {
-            $carryOver = (int) ($carryOverCounts[$officer->id] ?? 0);
-            $quotas[$officer->id] = max($target - $carryOver, 0);
-        }
-
         $candidates = PaOrder::query()
             ->whereIn('id', $paIds)
             ->where('current_status', PaOrder::STATUS_UNASSIGNED)
@@ -259,20 +272,10 @@ class AssignmentController extends Controller
         $officerIndex = 0;
 
         foreach ($candidates as $pa) {
-            $tries = 0;
-
-            while ($tries < $officerIds->count()) {
-                $officerId = $officerIds[$officerIndex % $officerIds->count()];
-                $officerIndex++;
-                $tries++;
-
-                if ($quotas[$officerId] > 0) {
-                    $this->assignOnePa($pa, $officerId);
-                    $quotas[$officerId]--;
-                    $totalAssigned++;
-                    break;
-                }
-            }
+            $officerId = $officerIds[$officerIndex % $officerIds->count()];
+            $officerIndex++;
+            $this->assignOnePa($pa, $officerId);
+            $totalAssigned++;
         }
 
         return [
@@ -282,29 +285,40 @@ class AssignmentController extends Controller
         ];
     }
 
-    private function readPaNumbersFromFile(UploadedFile $file): array
+    /**
+     * Baca file batch jadi baris [pa_number, customer_id, notes].
+     * Kolom A = NO PA (wajib), B = ID PELANGGAN, C = CATATAN.
+     */
+    private function readBatchRowsFromFile(UploadedFile $file): array
     {
         $spreadsheet = IOFactory::load($file->getRealPath());
         $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
 
-        $numbers = [];
+        $batchRows = [];
         foreach ($rows as $row) {
-            $value = trim((string) ($row[0] ?? ''));
+            $number = trim((string) ($row[0] ?? ''));
 
-            if ($value === '') {
+            if ($number === '') {
                 continue;
             }
 
-            $lower = mb_strtolower($value);
+            $lower = mb_strtolower($number);
 
             if (in_array($lower, ['no pa', 'no. pa', 'pa_number', 'pa number'], true)) {
                 continue;
             }
 
-            $numbers[] = $value;
+            $customerId = trim((string) ($row[1] ?? ''));
+            $notes = trim((string) ($row[2] ?? ''));
+
+            $batchRows[] = [
+                'pa_number' => $number,
+                'customer_id' => $customerId !== '' ? $customerId : null,
+                'notes' => $notes !== '' ? $notes : null,
+            ];
         }
 
-        return $numbers;
+        return $batchRows;
     }
 
     private function assignOnePa(PaOrder $pa, int $officerId): void

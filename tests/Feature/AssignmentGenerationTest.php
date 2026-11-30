@@ -21,12 +21,12 @@ class AssignmentGenerationTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function makeBatchFile(array $paNumbers): UploadedFile
+    private function makeBatchFile(array $rows): UploadedFile
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'CATATAN']], null, 'A1');
-        $sheet->fromArray(array_map(fn ($number) => [$number], $paNumbers), null, 'A2');
+        $sheet->fromArray(array_map(fn ($row) => is_array($row) ? $row : [$row], $rows), null, 'A2');
         $path = tempnam(sys_get_temp_dir(), 'batch') . '.xlsx';
         (new Xlsx($spreadsheet))->save($path);
 
@@ -121,7 +121,8 @@ class AssignmentGenerationTest extends TestCase
             'assigned_date' => now()->toDateString(),
         ]);
 
-        // Langkah 1: upload batch (2 siap, 1 di luar KP, 1 sudah ditugaskan, 1 tidak ditemukan)
+        // Langkah 1: upload batch (2 siap, 1 di luar KP, 1 sudah ditugaskan,
+        // 1 belum ada di Master PA -> dibuat baru lalu ikut dibagikan)
         $this->actingAs($admin)
             ->post(route('admin.assignments.batch-preview'), [
                 'kantor_perwakilan_id' => $office->id,
@@ -129,6 +130,14 @@ class AssignmentGenerationTest extends TestCase
             ])
             ->assertRedirect(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
             ->assertSessionHas('status');
+
+        // PA baru langsung masuk Master PA (UNASSIGNED, KP terpilih, wilayah kosong)
+        $this->assertDatabaseHas('pa_orders', [
+            'pa_number' => 'PA-BATCH-999',
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'region_id' => null,
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
@@ -138,24 +147,56 @@ class AssignmentGenerationTest extends TestCase
             ->assertSee('PA-BATCH-001')
             ->assertSee('PA-BATCH-002')
             ->assertSee('PA-BATCH-999')
+            ->assertSee('PA baru di Master PA')
             ->assertSee('Di luar wilayah')
             ->assertSee('Sudah ASSIGNED')
-            ->assertSee('Tidak ditemukan');
+            ->assertDontSee('Tidak ditemukan')
+            ->assertDontSee('checked');
 
-        // Langkah 2: generate ke 2 petugas yang dipilih
+        // Langkah 2: generate ke 2 petugas yang dipilih (tanpa kuota,
+        // round-robin: 001 -> A, 002 -> B, 999 -> A)
         $this->actingAs($admin)
             ->post(route('admin.assignments.generate'), [
                 'kantor_perwakilan_id' => $office->id,
                 'officer_ids' => [$officerA->id, $officerB->id],
-                'target_per_officer' => 2,
             ])
             ->assertSessionHas('status');
 
-        $this->assertSame(2, PaOrder::query()->where('current_status', PaOrder::STATUS_ASSIGNED)->whereIn('id', [$pa1->id, $pa2->id])->count());
-        $this->assertSame(2, \App\Models\Assignment::query()->count());
-        $this->assertSame(1, \App\Models\Assignment::query()->where('officer_id', $officerA->id)->count());
+        $this->assertSame(3, PaOrder::query()->where('current_status', PaOrder::STATUS_ASSIGNED)->whereIn('pa_number', ['PA-BATCH-001', 'PA-BATCH-002', 'PA-BATCH-999'])->count());
+        $this->assertSame(3, \App\Models\Assignment::query()->count());
+        $this->assertSame(2, \App\Models\Assignment::query()->where('officer_id', $officerA->id)->count());
         $this->assertSame(1, \App\Models\Assignment::query()->where('officer_id', $officerB->id)->count());
         $this->assertSame(PaOrder::STATUS_UNASSIGNED, PaOrder::where('pa_number', 'PA-BATCH-003')->value('current_status'));
+    }
+
+    public function test_batch_preview_creates_missing_pa_in_master_with_customer_and_notes(): void
+    {
+        $admin = $this->adminUser();
+        $office = KantorPerwakilan::create(['nama' => 'KP Bandung Raya', 'kode' => 'BDG']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.assignments.batch-preview'), [
+                'kantor_perwakilan_id' => $office->id,
+                'pa_file' => $this->makeBatchFile([['PA-BARU-001', 'CUST-123', 'Catatan dari file']]),
+            ])
+            ->assertRedirect(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
+            ->assertSessionHas('status');
+
+        $this->assertDatabaseHas('pa_orders', [
+            'pa_number' => 'PA-BARU-001',
+            'customer_id' => 'CUST-123',
+            'customer_name' => 'CUST-123',
+            'notes' => 'Catatan dari file',
+            'kantor_perwakilan_id' => $office->id,
+            'region_id' => null,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+        ]);
+
+        // PA baru langsung tampil di Master PA
+        $this->actingAs($admin)
+            ->get(route('admin.pa.index', ['search' => 'PA-BARU-001']))
+            ->assertOk()
+            ->assertSee('PA-BARU-001');
     }
 
     public function test_batch_preview_rejects_file_without_pa_numbers(): void
@@ -187,7 +228,6 @@ class AssignmentGenerationTest extends TestCase
             ->post(route('admin.assignments.generate'), [
                 'kantor_perwakilan_id' => $office->id,
                 'officer_ids' => [$officer->id],
-                'target_per_officer' => 2,
             ])
             ->assertSessionHasErrors('pa_file');
     }
@@ -265,7 +305,6 @@ class AssignmentGenerationTest extends TestCase
             ->post(route('admin.assignments.generate'), [
                 'kantor_perwakilan_id' => $office->id,
                 'officer_ids' => [$officer->id],
-                'target_per_officer' => 2,
             ])
             ->assertSessionHas('status');
 

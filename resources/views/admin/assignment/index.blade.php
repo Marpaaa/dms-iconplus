@@ -65,9 +65,10 @@
 	@if ($selectedKantorPerwakilan)
 		<div class="mb-4 text-sm font-semibold text-slate-700">KP: {{ $selectedKantorPerwakilan->kode }} · {{ $selectedKantorPerwakilan->nama }}</div>
 
-		<div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-3">
+		<div class="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
 			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Petugas aktif</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $officers->count() }}</p></div>
 			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">PA dari file batch</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $batchPas->count() }}</p></div>
+			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">PA baru di Master PA</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $batch['created_count'] ?? 0 }}</p></div>
 			<div class="page-panel p-4"><p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">PA dilewati</p><p class="mt-2 text-2xl font-extrabold text-slate-900">{{ count($batch['skipped'] ?? []) }}</p></div>
 		</div>
 
@@ -75,8 +76,8 @@
 			<section class="page-panel p-5">
 				<div class="mb-4 flex items-center justify-between">
 					<div>
-						<h3 class="text-lg font-bold text-slate-900">Petugas &amp; Kuota</h3>
-						<p class="text-xs text-slate-400">Centang petugas yang menerima tugas. Target dikurangi pekerjaan yang masih berjalan.</p>
+						<h3 class="text-lg font-bold text-slate-900">Petugas</h3>
+						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis.</p>
 					</div>
 				</div>
 				<div class="space-y-3">
@@ -84,20 +85,18 @@
 						<div class="rounded-2xl border border-slate-200 bg-slate-50 px-3 py-3">
 							<div class="flex items-center justify-between gap-3">
 								<label class="flex items-center gap-2">
-									<input type="checkbox" name="officer_ids[]" value="{{ $officer->id }}" form="generate-form" checked class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+									<input type="checkbox" name="officer_ids[]" value="{{ $officer->id }}" form="generate-form" class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
 									<span>
 										<span class="block text-sm font-semibold text-slate-800">{{ $officer->name }}</span>
-										<span class="block text-xs text-slate-400">{{ $officer->employee_code }} · carry-over {{ $officer->carry_over_count }}</span>
+										<span class="block text-xs text-slate-400">{{ $officer->employee_code }}</span>
 									</span>
 								</label>
-								<span class="text-sm font-bold text-sky-700">{{ max($target - $officer->carry_over_count, 0) }} slot</span>
-							</div>
+															</div>
 							<div class="mt-3 flex flex-wrap gap-2">
-								<button type="button" data-copy-message="📢 Tugas Deaktivasi Hari Ini\nHalo {{ $officer->name }}, terdapat {{ max($target - $officer->carry_over_count, 0) }} PA yang perlu dikerjakan hari ini.\nSilakan akses sistem PLN ICON PLUS untuk proses deaktivasi layanan ICONNET.\nTarget hari ini: {{ max($target - $officer->carry_over_count, 0) }} PA\nWilayah: {{ $selectedKantorPerwakilan?->nama ?? '-' }}\nLink: {{ url('/my/tasks') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Salin pesan WhatsApp</button>
+								<button type="button" data-copy-message="📢 Tugas Deaktivasi Hari Ini\nHalo {{ $officer->name }}, ada tugas PA baru untukmu.\nSilakan akses sistem PLN ICON PLUS untuk proses deaktivasi layanan ICONNET.\nWilayah: {{ $selectedKantorPerwakilan?->nama ?? '-' }}\nLink: {{ url('/my/tasks') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Salin pesan WhatsApp</button>
 								<form method="POST" action="{{ route('admin.assignments.remind', $officer) }}" class="inline-block">
 									@csrf
 									<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
-									<input type="hidden" name="target_per_officer" value="{{ $target }}">
 									<button type="submit" class="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Kirim reminder</button>
 								</form>
 							</div>
@@ -111,7 +110,7 @@
 			<section class="page-panel p-5">
 				<div class="mb-4">
 					<h3 class="text-lg font-bold text-slate-900">PA dari File Batch</h3>
-					<p class="text-xs text-slate-400">Hanya PA UNASSIGNED di KP ini yang bisa dibagikan.</p>
+					<p class="text-xs text-slate-400">PA baru dari file langsung masuk Master PA. Hanya PA UNASSIGNED di KP ini yang bisa dibagikan.</p>
 				</div>
 				@if ($batchPas->isEmpty() && empty($batch['skipped']))
 					<p class="text-sm text-slate-400">Belum ada file batch. Upload file Excel di atas untuk melihat daftar PA.</p>
@@ -152,8 +151,6 @@
 					<p class="text-sm text-sky-700">{{ $batchPas->count() }} PA dari file batch akan dibagikan ke petugas yang dicentang di {{ $selectedKantorPerwakilan->nama }}.</p>
 				</div>
 				<div class="flex items-center gap-2">
-					<label class="text-xs font-semibold text-sky-800">Target / petugas</label>
-					<input type="number" name="target_per_officer" min="1" max="100" value="{{ $target }}" class="w-20 rounded-xl border border-sky-200 bg-white px-3 py-2.5 text-sm text-slate-700">
 					<button class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700" onclick="return confirm('Generate assignment untuk batch ini sekarang?')">Generate Tugas</button>
 				</div>
 			</div>

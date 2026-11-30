@@ -4,6 +4,13 @@
     $active = 'qc';
     $title = 'QC PA ' . $paOrder->pa_number;
     $subtitle = 'Detail QC satu PA';
+    $qcStatus = $paOrder->qc_status;
+    $statusStyle = $qcStatus === 'PASSED'
+        ? 'bg-emerald-100 text-emerald-700 ring-emerald-200'
+        : ($qcStatus === 'REJECTED'
+            ? 'bg-red-100 text-red-700 ring-red-200'
+            : 'bg-amber-100 text-amber-700 ring-amber-200');
+    $statusLabel = $qcStatus === 'PASSED' ? 'LOLOS QC' : ($qcStatus === 'REJECTED' ? 'DITOLAK QC' : 'MENUNGGU QC');
 @endphp
 
 @section('title', 'QC PA ' . $paOrder->pa_number)
@@ -12,10 +19,13 @@
     <div class="mb-6 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
             <span class="page-kicker">Quality Control</span>
-            <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">QC PA {{ $paOrder->pa_number }}</h2>
-            <p class="mt-1 text-sm text-slate-500">Review hasil kerja petugas sebelum dinyatakan siap BAST.</p>
+            <h2 class="mt-3 flex flex-wrap items-center gap-3 text-2xl font-extrabold tracking-tight text-slate-900">
+                QC PA {{ $paOrder->pa_number }}
+                <span class="rounded-full px-3 py-1 text-[11px] font-bold tracking-wide ring-1 {{ $statusStyle }}">{{ $statusLabel }}</span>
+            </h2>
+            <p class="mt-1 text-sm text-slate-500">{{ $paOrder->customer_name ?? 'Review hasil kerja petugas sebelum dinyatakan siap BAST.' }}</p>
         </div>
-        <a href="{{ route('admin.qc.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Kembali ke Pencarian QC</a>
+        <a href="{{ route('admin.qc.index') }}" class="inline-flex items-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">← Kembali ke Pencarian QC</a>
     </div>
 
     @if(session('success'))
@@ -40,88 +50,110 @@
         </div>
     @endif
 
-    <div class="mb-5 flex flex-wrap gap-2 text-xs text-slate-700">
-        @foreach(App\Models\PaOrder::blueprintQcCategories() as $key => $category)
-            <span class="rounded-full border border-sky-200 bg-white px-2.5 py-1 font-medium">{{ $key }}. {{ $category['label'] }}</span>
-        @endforeach
-    </div>
-
-    <div class="page-panel overflow-x-auto">
-        <div class="min-w-[1100px]">
-            <table class="w-full text-left text-sm">
-                <thead class="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
-                    <tr>
-                        <th class="px-5 py-3 font-medium">No PA</th>
-                        <th class="px-5 py-3 font-medium">ID Pelanggan</th>
-                        <th class="px-5 py-3 font-medium">Bukti Foto</th>
-                        <th class="px-5 py-3 font-medium">Wilayah</th>
-                        <th class="px-5 py-3 font-medium">Petugas</th>
-                        <th class="px-5 py-3 font-medium">Status QC</th>
-                        <th class="px-5 py-3 font-medium">Catatan</th>
-                        <th class="w-[350px] max-w-[350px] px-5 py-3 text-left font-medium">Aksi</th>
-                    </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                    <tr class="align-top">
-                        <td class="px-5 py-4">
-                            <p class="font-semibold text-slate-800">{{ $paOrder->pa_number }}</p>
-                            <p class="mt-1 text-xs text-slate-400">{{ $paOrder->customer_name ?? '-' }}</p>
-                        </td>
-                        <td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
-                        <td class="px-5 py-4">
-                            @if($paOrder->evidences->isNotEmpty())
-                                <div class="flex flex-wrap gap-2">
-                                    @foreach($paOrder->evidences as $evidence)
-                                        <a href="{{ route('evidence.show', $evidence) }}" target="_blank" class="inline-block overflow-hidden rounded-lg border border-slate-200 bg-white shadow-sm hover:border-sky-300" title="{{ $evidence->type }}">
-                                            <img src="{{ route('evidence.show', $evidence) }}" alt="Bukti {{ $evidence->type }}" class="h-16 w-16 object-cover">
-                                        </a>
-                                    @endforeach
-                                </div>
-                            @else
-                                <span class="text-xs text-slate-400">Belum ada foto</span>
-                            @endif
-                        </td>
-                        <td class="px-5 py-4 text-slate-500">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</td>
-                        <td class="px-5 py-4 text-slate-500">{{ $paOrder->currentOfficer?->user?->name ?? $paOrder->currentOfficer?->name ?? '-' }}</td>
-                        <td class="px-5 py-4">
-                            @if($paOrder->qc_status === 'PASSED')
-                                <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">PASSED</span>
-                            @elseif($paOrder->qc_status === 'REJECTED')
-                                <span class="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">REJECTED</span>
-                            @else
-                                <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">PENDING</span>
-                            @endif
-                        </td>
-                        <td class="px-5 py-4 text-slate-600">{{ $paOrder->qc_note ?? '-' }}</td>
-                        <td class="w-[350px] max-w-[350px] px-5 py-4 align-top">
-                            <form method="POST" action="{{ route('admin.qc.review', $paOrder) }}" class="flex w-full max-w-[320px] flex-col gap-3">
-                                @csrf
-                                <div class="grid w-full gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left sm:grid-cols-2">
-                                    @foreach(App\Models\PaOrder::blueprintQcChecklist() as $key => $label)
-                                        <label class="flex items-center gap-2 text-xs text-slate-700">
-                                            <input type="checkbox" name="qc_checks[{{ $key }}]" value="1" class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked>
-                                            <span>{{ $label }}</span>
-                                        </label>
-                                    @endforeach
-                                </div>
-                                <textarea name="qc_note" rows="3" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-sky-400 focus:outline-none" placeholder="Catatan QC untuk PA ini...">{{ old('qc_note', $paOrder->qc_note) }}</textarea>
-                                <div class="flex w-full flex-col gap-2 sm:flex-row sm:items-center">
-                                    <select name="reason_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-700 sm:max-w-[180px]">
-                                        <option value="">-- Pilih alasan --</option>
-                                        @foreach($reasons as $reason)
-                                            <option value="{{ $reason->id }}">{{ $reason->label }}</option>
-                                        @endforeach
-                                    </select>
-                                    <div class="flex gap-2">
-                                        <button type="submit" name="decision" value="approve" class="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-500">Approve</button>
-                                        <button type="submit" name="decision" value="reject" class="rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold text-white hover:bg-red-500">Reject</button>
-                                    </div>
-                                </div>
-                            </form>
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
+    {{-- Kartu info utama: NO PA, ID Pelanggan, Wilayah, Petugas, Status QC --}}
+    <div class="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <div class="page-panel p-4">
+            <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">ID Pelanggan</p>
+            <p class="mt-2 truncate text-lg font-extrabold text-slate-900" title="{{ $paOrder->customer_id ?? '' }}">{{ $paOrder->customer_id ?? '-' }}</p>
+        </div>
+        <div class="page-panel p-4">
+            <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Wilayah</p>
+            <p class="mt-2 truncate text-lg font-extrabold text-slate-900" title="{{ $paOrder->region?->kabupaten_kota ?? '' }}">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</p>
+            <p class="mt-0.5 truncate text-xs text-slate-400">{{ $paOrder->region?->kecamatan ?? '' }}{{ $paOrder->region?->kelurahan ? ' · ' . $paOrder->region->kelurahan : '' }}</p>
+        </div>
+        <div class="page-panel p-4">
+            <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Petugas</p>
+            <p class="mt-2 truncate text-lg font-extrabold text-slate-900">{{ $paOrder->currentOfficer?->user?->name ?? $paOrder->currentOfficer?->name ?? '-' }}</p>
+            <p class="mt-0.5 truncate text-xs text-slate-400">{{ $paOrder->currentOfficer?->employee_code ?? '' }}</p>
+        </div>
+        <div class="page-panel p-4">
+            <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Status QC</p>
+            <p class="mt-2"><span class="rounded-full px-3 py-1 text-xs font-bold ring-1 {{ $statusStyle }}">{{ $qcStatus ?? 'PENDING' }}</span></p>
+            <p class="mt-2 truncate text-xs text-slate-400">{{ $paOrder->pa_date?->format('d M Y') ?? '' }} · {{ $paOrder->aging }} hari</p>
         </div>
     </div>
+
+    @if($paOrder->qc_note)
+        <div class="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span class="font-bold">Catatan:</span> {{ $paOrder->qc_note }}
+        </div>
+    @endif
+
+    <form method="POST" action="{{ route('admin.qc.review', $paOrder) }}">
+        @csrf
+        <div class="grid grid-cols-1 gap-5 xl:grid-cols-5">
+            {{-- Bukti Foto --}}
+            <section class="page-panel p-5 xl:col-span-2">
+                <div class="mb-4 flex items-center justify-between">
+                    <h3 class="text-lg font-bold text-slate-900">Bukti Foto</h3>
+                    <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-500">{{ $paOrder->evidences->count() }} foto</span>
+                </div>
+                @if($paOrder->evidences->isNotEmpty())
+                    <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                        @foreach($paOrder->evidences as $evidence)
+                            <a href="{{ route('evidence.show', $evidence) }}" target="_blank" class="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm hover:border-sky-300" title="{{ $evidence->type }}">
+                                <img src="{{ route('evidence.show', $evidence) }}" alt="Bukti {{ $evidence->type }}" class="h-28 w-full object-cover transition group-hover:scale-[1.03]">
+                                <p class="truncate px-2 py-1.5 text-center text-[11px] font-medium text-slate-500">{{ $evidence->type }}</p>
+                            </a>
+                        @endforeach
+                    </div>
+                @else
+                    <div class="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center">
+                        <p class="text-sm font-semibold text-slate-500">Belum ada foto</p>
+                        <p class="mt-1 text-xs text-slate-400">Bukti foto belum diunggah untuk PA ini.</p>
+                    </div>
+                @endif
+            </section>
+
+            {{-- Checklist QC per kategori --}}
+            <section class="page-panel p-5 xl:col-span-3">
+                <div class="mb-4">
+                    <h3 class="text-lg font-bold text-slate-900">Checklist QC</h3>
+                    <p class="text-xs text-slate-400">Centang yang sudah sesuai. Semua kategori harus lolos sebelum Approve.</p>
+                </div>
+                <div class="space-y-4">
+                    @foreach(App\Models\PaOrder::blueprintQcCategories() as $key => $category)
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
+                            <p class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800">
+                                <span class="flex h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white">{{ $key }}</span>
+                                {{ $key }}. {{ $category['label'] }}
+                            </p>
+                            <div class="grid gap-2 sm:grid-cols-2">
+                                @foreach($category['checks'] as $checkKey => $label)
+                                    <label class="flex items-start gap-2 rounded-xl bg-white px-3 py-2 text-xs text-slate-700 ring-1 ring-slate-100">
+                                        <input type="checkbox" name="qc_checks[{{ $checkKey }}]" value="1" class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked>
+                                        <span>{{ $label }}</span>
+                                    </label>
+                                @endforeach
+                            </div>
+                        </div>
+                    @endforeach
+                </div>
+            </section>
+        </div>
+
+        {{-- Form keputusan --}}
+        <section class="page-panel mt-5 p-5">
+            <h3 class="text-lg font-bold text-slate-900">Keputusan QC</h3>
+            <div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
+                <div class="lg:col-span-2">
+                    <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Catatan QC</label>
+                    <textarea name="qc_note" rows="3" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-sky-400 focus:outline-none" placeholder="Catatan QC untuk PA ini...">{{ old('qc_note', $paOrder->qc_note) }}</textarea>
+                </div>
+                <div>
+                    <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Alasan penolakan</label>
+                    <select name="reason_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+                        <option value="">-- Pilih alasan (wajib kalau Reject) --</option>
+                        @foreach($reasons as $reason)
+                            <option value="{{ $reason->id }}">{{ $reason->label }}</option>
+                        @endforeach
+                    </select>
+                    <div class="mt-3 flex gap-2">
+                        <button type="submit" name="decision" value="approve" class="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 hover:bg-emerald-500" onclick="return confirm('Approve QC untuk PA ini?')">✓ Approve</button>
+                        <button type="submit" name="decision" value="reject" class="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-600/20 hover:bg-red-500" onclick="return confirm('Reject QC untuk PA ini?')">✕ Reject</button>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </form>
 @endsection
