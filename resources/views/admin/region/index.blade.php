@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @php
-	$active = 'dashboard';
+	$active = 'regions';
 	$title = 'Master Wilayah';
 	$subtitle = 'Pengelompokan wilayah dan regional';
 @endphp
