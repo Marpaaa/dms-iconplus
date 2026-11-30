@@ -175,41 +175,4 @@ class RegionOfficeHierarchyTest extends TestCase
         $this->assertSame('KP Tasikmalaya', $region->fresh()->kantorPerwakilan->nama);
     }
 
-    public function test_admin_can_assign_kp_to_region(): void
-    {
-        $admin = User::factory()->create([
-            'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
-            'is_active' => true,
-        ]);
-        $tasikmalaya = KantorPerwakilan::create(['nama' => 'KP Tasikmalaya', 'kode' => 'TSM']);
-
-        $this->actingAs($admin)
-            ->post(route('admin.regions.store'), [
-                'kabupaten_kota' => 'Kab. Garut',
-                'kantor_perwakilan_id' => $tasikmalaya->id,
-            ])
-            ->assertRedirect();
-
-        $this->assertDatabaseHas('regions', [
-            'kabupaten_kota' => 'Kab. Garut',
-            'kantor_perwakilan_id' => $tasikmalaya->id,
-        ]);
-
-        $region = Region::where('kabupaten_kota', 'Kab. Garut')->firstOrFail();
-        $bandung = KantorPerwakilan::create(['nama' => 'KP Bandung', 'kode' => 'BDG']);
-
-        $this->actingAs($admin)
-            ->patch(route('admin.regions.update', $region), [
-                'kantor_perwakilan_id' => $bandung->id,
-            ])
-            ->assertRedirect();
-
-        $this->assertSame($bandung->id, $region->fresh()->kantor_perwakilan_id);
-
-        $this->actingAs($admin)
-            ->get(route('admin.regions.index'))
-            ->assertOk()
-            ->assertSee('Kab. Garut')
-            ->assertSee('KP Bandung');
-    }
 }

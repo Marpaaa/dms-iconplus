@@ -19,7 +19,6 @@ use App\Http\Controllers\Admin\OfficerController;
 use App\Http\Controllers\Admin\PaOrderController;
 use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\QcController;
-use App\Http\Controllers\Admin\RegionController;
 use App\Http\Controllers\Admin\QcRejectReasonController;
 use App\Http\Controllers\Admin\SettingsController;
 use App\Http\Controllers\Admin\SplitterController;
@@ -108,7 +107,6 @@ Route::middleware('auth')->group(function () {
         Route::resource('kantor-perwakilan', KantorPerwakilanController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['kantor-perwakilan' => 'kantorPerwakilan']);
-        Route::resource('regions', RegionController::class)->only(['index', 'store', 'update', 'destroy']);
         Route::resource('fat-points', FatPointController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['fat-points' => 'fatPoint']);

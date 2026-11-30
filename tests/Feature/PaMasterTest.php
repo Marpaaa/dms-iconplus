@@ -52,7 +52,7 @@ class PaMasterTest extends TestCase
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'WILAYAH', 'CATATAN']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'WILAYAH', 'KP', 'CATATAN']], null, 'A1');
         $sheet->fromArray($rows, null, 'A2');
         $path = tempnam(sys_get_temp_dir(), 'import-pa') . '.xlsx';
         (new Xlsx($spreadsheet))->save($path);
@@ -70,32 +70,39 @@ class PaMasterTest extends TestCase
             ->assertSee('Export Excel')
             ->assertSee('Upload Excel')
             ->assertSee('Unduh Template Excel')
-            ->assertSee('Tambah PA Manual');
+            ->assertSee('Tambah PA Manual')
+            ->assertSee('Kantor Perwakilan (KP)');
     }
 
     public function test_admin_can_download_pa_import_template(): void
     {
         $admin = $this->userWithRole('admin');
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('admin.pa.template'))
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $tmp = tempnam(sys_get_temp_dir(), 'pa-template') . '.xlsx';
+        file_put_contents($tmp, $response->streamedContent());
+        $header = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->rangeToArray('A1:E1')[0];
+        unlink($tmp);
+        $this->assertSame(['NO PA', 'ID PELANGGAN', 'WILAYAH', 'KP', 'CATATAN'], $header);
     }
 
     public function test_admin_can_import_pa_from_excel(): void
     {
         $admin = $this->userWithRole('admin');
-        $region = Region::create(['kabupaten_kota' => 'Kota Bandung']);
+        $kpBandung = \App\Models\KantorPerwakilan::create(['kode' => 'BDG', 'nama' => 'KP Bandung']);
         PaOrder::factory()->create(['pa_number' => 'PA-IMP-ADA']);
 
         $this->actingAs($admin)
             ->post(route('admin.pa.import'), [
                 'pa_file' => $this->makeImportFile([
-                    ['PA-IMP-001', 'CUST-001', 'Kota Bandung', 'Catatan import'],
-                    ['PA-IMP-ADA', 'CUST-002', 'Kota Bandung', ''],
-                    ['PA-IMP-002', 'CUST-003', 'Kota Tidak Ada', ''],
-                    ['PA-IMP-003', '', '', ''],
+                    ['PA-IMP-001', 'CUST-001', 'Kota Bandung', 'BDG', 'Catatan import'],
+                    ['PA-IMP-ADA', 'CUST-002', 'Kota Bandung', 'BDG', ''],
+                    ['PA-IMP-002', 'CUST-003', 'Kota Tidak Ada', 'XXX', ''],
+                    ['PA-IMP-003', '', '', '', ''],
                 ]),
             ])
             ->assertRedirect()
@@ -104,13 +111,17 @@ class PaMasterTest extends TestCase
         $this->assertDatabaseHas('pa_orders', [
             'pa_number' => 'PA-IMP-001',
             'customer_id' => 'CUST-001',
-            'region_id' => $region->id,
+            'wilayah' => 'Kota Bandung',
+            'kantor_perwakilan_id' => $kpBandung->id,
+            'region_id' => null,
             'notes' => 'Catatan import',
             'current_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
         $this->assertDatabaseHas('pa_orders', [
             'pa_number' => 'PA-IMP-003',
             'customer_id' => null,
+            'wilayah' => null,
+            'kantor_perwakilan_id' => null,
             'region_id' => null,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
@@ -121,13 +132,14 @@ class PaMasterTest extends TestCase
     public function test_admin_can_add_pa_manually(): void
     {
         $admin = $this->userWithRole('admin');
-        $region = Region::create(['kabupaten_kota' => 'Kota Bandung']);
+        $kp = \App\Models\KantorPerwakilan::create(['kode' => 'BDG', 'nama' => 'KP Bandung']);
 
         $this->actingAs($admin)
             ->post(route('admin.pa.store'), [
                 'pa_number' => 'PA-MANUAL-001',
                 'customer_id' => 'CUST-MANUAL',
-                'region_id' => $region->id,
+                'wilayah' => 'Kota Bandung',
+                'kantor_perwakilan_id' => $kp->id,
                 'pa_date' => now()->toDateString(),
                 'notes' => 'Input manual',
             ])
@@ -137,7 +149,9 @@ class PaMasterTest extends TestCase
         $this->assertDatabaseHas('pa_orders', [
             'pa_number' => 'PA-MANUAL-001',
             'customer_id' => 'CUST-MANUAL',
-            'region_id' => $region->id,
+            'wilayah' => 'Kota Bandung',
+            'kantor_perwakilan_id' => $kp->id,
+            'region_id' => null,
             'notes' => 'Input manual',
             'current_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
@@ -150,10 +164,6 @@ class PaMasterTest extends TestCase
             'kode' => 'TSM',
             'nama' => 'KP Tasikmalaya',
         ]);
-        $region = Region::create([
-            'kabupaten_kota' => 'Kab. Garut',
-            'kantor_perwakilan_id' => $kp->id,
-        ]);
 
         $this->actingAs($admin)
             ->post(route('admin.pa.store'), [
@@ -161,44 +171,44 @@ class PaMasterTest extends TestCase
                 'customer_id' => 'CUST-LENGKAP',
                 'contact_phone' => '081234567890',
                 'address' => 'Jl. Merdeka No. 1',
-                'region_id' => $region->id,
+                'wilayah' => 'Kab. Garut',
                 'kecamatan' => 'Garut Kota',
                 'kelurahan' => 'Sukagalih',
+                'kantor_perwakilan_id' => $kp->id,
                 'pa_date' => now()->toDateString(),
             ])
             ->assertRedirect()
             ->assertSessionHas('status', 'PA PA-LENGKAP-001 berhasil ditambahkan ke Master Data PA.');
 
-        $child = Region::query()
-            ->where('kabupaten_kota', 'Kab. Garut')
-            ->where('kecamatan', 'Garut Kota')
-            ->where('kelurahan', 'Sukagalih')
-            ->first();
-        $this->assertNotNull($child);
-        $this->assertSame($kp->id, $child->kantor_perwakilan_id);
+        // Wilayah manual tidak membuat baris Region baru.
+        $this->assertSame(0, Region::query()->count());
 
         $this->assertDatabaseHas('pa_orders', [
             'pa_number' => 'PA-LENGKAP-001',
             'contact_phone' => '081234567890',
             'address' => 'Jl. Merdeka No. 1',
-            'region_id' => $child->id,
+            'wilayah' => 'Kab. Garut',
+            'kecamatan' => 'Garut Kota',
+            'kelurahan' => 'Sukagalih',
             'kantor_perwakilan_id' => $kp->id,
+            'region_id' => null,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
     }
 
-    public function test_manual_pa_kecamatan_requires_wilayah(): void
+    public function test_manual_pa_requires_kp(): void
     {
         $admin = $this->userWithRole('admin');
 
         $this->actingAs($admin)
             ->from(route('admin.pa.index'))
             ->post(route('admin.pa.store'), [
-                'pa_number' => 'PA-TANPA-WILAYAH',
+                'pa_number' => 'PA-TANPA-KP',
+                'wilayah' => 'Kab. Garut',
                 'kecamatan' => 'Garut Kota',
                 'pa_date' => now()->toDateString(),
             ])
-            ->assertSessionHasErrors('region_id');
+            ->assertSessionHasErrors('kantor_perwakilan_id');
     }
     public function test_manual_pa_requires_unique_pa_number(): void
     {
@@ -274,9 +284,10 @@ class PaMasterTest extends TestCase
                 'customer_name' => 'Nama Baru',
                 'contact_phone' => '081999888777',
                 'address' => 'Jl. Baru No. 9',
-                'region_id' => $region->id,
+                'wilayah' => 'Kab. Garut',
                 'kecamatan' => 'Garut Kota',
                 'kelurahan' => 'Sukagalih',
+                'kantor_perwakilan_id' => $kp->id,
                 'pa_date' => now()->toDateString(),
                 'notes' => 'Diubah dari detail',
                 'current_officer_id' => null,
@@ -284,13 +295,8 @@ class PaMasterTest extends TestCase
             ->assertRedirect()
             ->assertSessionHas('status', 'PA PA-EDIT-001 berhasil diperbarui.');
 
-        $child = Region::query()
-            ->where('kabupaten_kota', 'Kab. Garut')
-            ->where('kecamatan', 'Garut Kota')
-            ->where('kelurahan', 'Sukagalih')
-            ->first();
-        $this->assertNotNull($child);
-        $this->assertSame($kp->id, $child->kantor_perwakilan_id);
+        // Wilayah manual tidak membuat baris Region baru.
+        $this->assertSame(1, Region::query()->count());
 
         // Petugas tidak berubah meski dikirim di body.
         $this->assertDatabaseHas('pa_orders', [
@@ -299,9 +305,10 @@ class PaMasterTest extends TestCase
             'customer_name' => 'Nama Baru',
             'contact_phone' => '081999888777',
             'address' => 'Jl. Baru No. 9',
-            'region_id' => $child->id,
+            'wilayah' => 'Kab. Garut',
+            'kecamatan' => 'Garut Kota',
+            'kelurahan' => 'Sukagalih',
             'kantor_perwakilan_id' => $kp->id,
-            'notes' => 'Diubah dari detail',
             'current_officer_id' => $officer->id,
             'current_status' => PaOrder::STATUS_ASSIGNED,
         ]);
@@ -313,11 +320,14 @@ class PaMasterTest extends TestCase
         PaOrder::factory()->create(['pa_number' => 'PA-ADA']);
         $paOrder = PaOrder::factory()->create(['pa_number' => 'PA-EDIT-002']);
 
+        $kp = \App\Models\KantorPerwakilan::create(['kode' => 'BDG', 'nama' => 'KP Bandung']);
+
         $this->actingAs($admin)
             ->from(route('admin.pa.show', $paOrder))
             ->patch(route('admin.pa.update', $paOrder), [
                 'pa_number' => 'PA-ADA',
                 'customer_name' => 'Nama',
+                'kantor_perwakilan_id' => $kp->id,
                 'pa_date' => now()->toDateString(),
             ])
             ->assertSessionHasErrors('pa_number');

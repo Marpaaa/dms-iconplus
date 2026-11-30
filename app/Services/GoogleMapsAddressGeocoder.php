@@ -18,12 +18,11 @@ class GoogleMapsAddressGeocoder implements AddressGeocoder
             throw new GeocodingConfigurationException('GOOGLE_MAPS_API_KEY belum dikonfigurasi.');
         }
 
-        $region = $paOrder->region;
         $address = collect([
             $paOrder->address,
-            $region?->kelurahan,
-            $region?->kecamatan,
-            $region?->kabupaten_kota,
+            $paOrder->kelurahan_display,
+            $paOrder->kecamatan_display,
+            $paOrder->wilayah_display,
             'Indonesia',
         ])->filter(fn ($part) => filled($part))->implode(', ');
 

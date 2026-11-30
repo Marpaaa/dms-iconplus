@@ -58,7 +58,7 @@
                         <tr class="hover:bg-slate-50/60">
                             <td class="px-5 py-4 font-semibold text-slate-800">{{ $item->pa_number }}</td>
                             <td class="px-5 py-4 text-slate-600">{{ $item->customer_id ?? '-' }}</td>
-                            <td class="px-5 py-4 text-slate-600">{{ $item->region->kabupaten_kota ?? '-' }}</td>
+                            <td class="px-5 py-4 text-slate-600">{{ $item->wilayah_display ?? '-' }}</td>
                             <td class="px-5 py-4">
                                 <span class="rounded-full bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700">{{ $item->current_status }}</span>
                             </td>

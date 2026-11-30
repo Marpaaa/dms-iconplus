@@ -219,7 +219,7 @@
                         <tr class="hover:bg-slate-50/60">
                             <td class="px-5 py-3 font-medium text-slate-800">{{ $row['pa']->pa_number }}</td>
                             <td class="px-5 py-3 text-slate-500">{{ $row['pa']->customer_id ?? '-' }}</td>
-                            <td class="px-5 py-3 text-slate-500">{{ $row['pa']->region?->kabupaten_kota ?? '-' }}</td>
+                            <td class="px-5 py-3 text-slate-500">{{ $row['pa']->wilayah_display ?? '-' }}</td>
                             <td class="px-5 py-3 text-slate-500">{{ $row['pa']->currentOfficer?->name ?? 'Belum ditugaskan' }}</td>
                             <td class="px-5 py-3 font-medium text-slate-700">{{ $row['aging'] }} hari</td>
                             <td class="px-5 py-3"><x-badge-status :status="$row['pa']->current_status" /></td>

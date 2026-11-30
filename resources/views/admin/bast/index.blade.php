@@ -106,7 +106,7 @@
                                 <input type="checkbox" name="pa_ids[]" value="{{ $paOrder->id }}" class="h-4 w-4 rounded border-slate-300 text-sky-600">
                                 <span class="flex flex-col">
                                     <span class="font-semibold text-slate-800">{{ $paOrder->pa_number }}</span>
-                                    <span class="text-xs text-slate-500">ID Pelanggan: {{ $paOrder->customer_id ?? '-' }} · Wilayah: {{ $paOrder->region?->kabupaten_kota ?? '-' }}</span>
+                                    <span class="text-xs text-slate-500">ID Pelanggan: {{ $paOrder->customer_id ?? '-' }} · Wilayah: {{ $paOrder->wilayah_display ?? '-' }}</span>
                                 </span>
                             </label>
                         @empty

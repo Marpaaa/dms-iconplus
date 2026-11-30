@@ -70,7 +70,7 @@
 			<section class="page-panel p-5">
 				<div class="mb-4">
 					<h3 class="text-lg font-bold text-slate-900">Upload Excel</h3>
-					<p class="text-xs text-slate-400">Import banyak PA sekaligus. Kolom: NO PA, ID PELANGGAN, WILAYAH, CATATAN.</p>
+					<p class="text-xs text-slate-400">Import banyak PA sekaligus. Kolom: NO PA, ID PELANGGAN, WILAYAH, KP, CATATAN.</p>
 				</div>
 				<form method="POST" action="{{ route('admin.pa.import') }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
 					@csrf
@@ -106,31 +106,25 @@
 					</div>
 					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Wilayah</label>
-						<select name="region_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-							<option value="">Tanpa wilayah</option>
-							@foreach ($regions as $region)
-								<option value="{{ $region->id }}" @selected((string) old('region_id') === (string) $region->id)>{{ $region->kabupaten_kota }}</option>
+						<input type="text" name="wilayah" value="{{ old('wilayah') }}" placeholder="Kabupaten/kota (mis. Kota Bandung)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kecamatan</label>
+						<input type="text" name="kecamatan" value="{{ old('kecamatan') }}" placeholder="Kecamatan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kelurahan</label>
+						<input type="text" name="kelurahan" value="{{ old('kelurahan') }}" placeholder="Kelurahan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kantor Perwakilan (KP) *</label>
+						<select name="kantor_perwakilan_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+							<option value="">Pilih KP</option>
+							@foreach ($kantorPerwakilans as $kantor)
+								<option value="{{ $kantor->id }}" @selected((string) old('kantor_perwakilan_id') === (string) $kantor->id)>{{ $kantor->nama }}</option>
 							@endforeach
 						</select>
 					</div>
 					<div>
-						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kecamatan</label>
-						<input type="text" name="kecamatan" list="kecamatan-list" value="{{ old('kecamatan') }}" placeholder="Kecamatan (isi setelah pilih Wilayah)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-						<datalist id="kecamatan-list">
-							@foreach ($kecamatanList as $kecamatan)
-								<option value="{{ $kecamatan }}"></option>
-							@endforeach
-						</datalist>
-					</div>
-					<div>
-						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kelurahan</label>
-						<input type="text" name="kelurahan" list="kelurahan-list" value="{{ old('kelurahan') }}" placeholder="Kelurahan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-						<datalist id="kelurahan-list">
-							@foreach ($kelurahanList as $kelurahan)
-								<option value="{{ $kelurahan }}"></option>
-							@endforeach
-						</datalist>
-					</div>					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Tanggal PA *</label>
 						<input type="date" name="pa_date" required value="{{ old('pa_date', now()->toDateString()) }}" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>
@@ -200,7 +194,7 @@
 								<p class="mt-1 text-xs text-slate-400">{{ $paOrder->customer_name }}</p>
 							</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
-							<td class="px-5 py-4 text-slate-500">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</td>
+							<td class="px-5 py-4 text-slate-500">{{ $paOrder->wilayah_display ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status !== \App\Models\PaOrder::STATUS_UNASSIGNED ? ($paOrder->currentOfficer?->name ?? '-') : '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->pa_date?->format('d/m/Y') ?? '-' }}</td>
 							<td class="px-5 py-4"><x-badge-status :status="$paOrder->current_status" /></td>

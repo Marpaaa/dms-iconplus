@@ -127,7 +127,7 @@
 							<div class="flex items-center justify-between border-b border-slate-100 pb-2 text-sm">
 								<div>
 									<p class="font-semibold text-slate-700">{{ $pa->pa_number }}</p>
-									<p class="text-xs text-slate-400">{{ $pa->region?->kabupaten_kota ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</p>
+									<p class="text-xs text-slate-400">{{ $pa->wilayah_display ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</p>
 								</div>
 								<span class="text-xs font-semibold text-slate-500">{{ $pa->aging }} hari</span>
 							</div>
@@ -183,7 +183,7 @@
 								<input type="checkbox" name="pa_ids[]" value="{{ $pa->id }}" form="add-to-batch-form" class="h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
 								<span class="min-w-0">
 									<span class="block truncate font-semibold text-slate-700">{{ $pa->pa_number }}</span>
-									<span class="block truncate text-xs text-slate-400">{{ $pa->region?->kabupaten_kota ?? '-' }} · {{ $pa->customer_id ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</span>
+									<span class="block truncate text-xs text-slate-400">{{ $pa->wilayah_display ?? '-' }} · {{ $pa->customer_id ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</span>
 								</span>
 							</label>
 							<span class="shrink-0 text-xs font-semibold text-slate-500">
