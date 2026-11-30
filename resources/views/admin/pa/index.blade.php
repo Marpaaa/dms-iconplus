@@ -42,7 +42,86 @@
 			</div>
 		</div>
 
-		<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-6">
+		@can('uploadPa')
+		{{-- Upload Excel + tambah PA manual --}}
+		@if(session('status'))
+			<div class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">{{ session('status') }}</div>
+		@endif
+		@if($errors->any())
+			<div class="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+				<ul class="list-disc pl-5">
+					@foreach($errors->all() as $error)
+						<li>{{ $error }}</li>
+					@endforeach
+				</ul>
+			</div>
+		@endif
+		@if(session('pa_import_skipped'))
+			<div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+				<p class="font-semibold">Dilewati saat import ({{ count(session('pa_import_skipped')) }}):</p>
+				<ul class="mt-1 list-disc pl-5">
+					@foreach(session('pa_import_skipped') as $skip)
+						<li><span class="font-semibold">{{ $skip['pa_number'] }}</span> — {{ $skip['alasan'] }}</li>
+					@endforeach
+				</ul>
+			</div>
+		@endif
+		<div class="grid grid-cols-1 gap-5 xl:grid-cols-2">
+			<section class="page-panel p-5">
+				<div class="mb-4">
+					<h3 class="text-lg font-bold text-slate-900">Upload Excel</h3>
+					<p class="text-xs text-slate-400">Import banyak PA sekaligus. Kolom: NO PA, ID PELANGGAN, WILAYAH, CATATAN.</p>
+				</div>
+				<form method="POST" action="{{ route('admin.pa.import') }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
+					@csrf
+					<div class="min-w-[220px] flex-1">
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">File Excel</label>
+						<input type="file" name="pa_file" accept=".xlsx,.xls,.csv" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Upload</button>
+					<a href="{{ route('admin.pa.template') }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Unduh Template Excel</a>
+				</form>
+			</section>
+			<section class="page-panel p-5">
+				<div class="mb-4">
+					<h3 class="text-lg font-bold text-slate-900">Tambah PA Manual</h3>
+					<p class="text-xs text-slate-400">Isi satu PA baru. Status awal UNASSIGNED.</p>
+				</div>
+				<form method="POST" action="{{ route('admin.pa.store') }}" class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+					@csrf
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">No PA *</label>
+						<input type="text" name="pa_number" required value="{{ old('pa_number') }}" placeholder="PA-..." class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">ID Pelanggan</label>
+						<input type="text" name="customer_id" value="{{ old('customer_id') }}" placeholder="ID pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Wilayah</label>
+						<select name="region_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+							<option value="">Tanpa wilayah</option>
+							@foreach ($regions as $region)
+								<option value="{{ $region->id }}" @selected((string) old('region_id') === (string) $region->id)>{{ $region->kabupaten_kota }}</option>
+							@endforeach
+						</select>
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Tanggal PA *</label>
+						<input type="date" name="pa_date" required value="{{ old('pa_date', now()->toDateString()) }}" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div class="sm:col-span-2">
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Catatan</label>
+						<input type="text" name="notes" value="{{ old('notes') }}" placeholder="Catatan (opsional)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div class="sm:col-span-2">
+						<button class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Simpan PA</button>
+					</div>
+				</form>
+			</section>
+		</div>
+	@endcan
+	<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-6">
 		<input name="search" value="{{ request('search') }}" placeholder="Cari nomor PA, pelanggan, atau ID" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white">
 		<select name="status" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua status</option>

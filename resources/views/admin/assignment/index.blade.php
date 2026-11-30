@@ -51,28 +51,22 @@
 	</form>
 	@if($kantorPerwakilan->isEmpty())
 		<div class="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Master KP belum dikonfigurasi. <a class="font-semibold underline" href="{{ route('admin.kantor-perwakilan.index') }}">Atur data KP</a> dulu.</div>
-	@else
-		{{-- Langkah 1: upload batch + pilih KP --}}
-		<form method="POST" action="{{ route('admin.assignments.batch-preview') }}" enctype="multipart/form-data" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-3">
+	@elseif($selectedKantorPerwakilan)
+		{{-- Langkah 1: upload batch untuk KP yang sudah dipilih di atas --}}
+		<form method="POST" action="{{ route('admin.assignments.batch-preview') }}" enctype="multipart/form-data" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2">
 			@csrf
+			<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
 			<div>
-				<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">File Excel Batch PA</label>
+				<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">File Excel Batch PA — {{ $selectedKantorPerwakilan->kode }} · {{ $selectedKantorPerwakilan->nama }}</label>
 				<input type="file" name="pa_file" accept=".xlsx,.xls,.csv" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-				<p class="mt-1 text-xs text-slate-400">Kolom pertama: NO PA. <a href="{{ route('admin.assignments.template') }}" class="font-semibold text-sky-600 hover:text-sky-800">Unduh template</a></p>
-			</div>
-			<div>
-				<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kantor Perwakilan</label>
-				<select name="kantor_perwakilan_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-					<option value="">Pilih Kantor Perwakilan</option>
-					@foreach ($kantorPerwakilan as $kp)
-						<option value="{{ $kp->id }}" @selected($selectedKantorPerwakilan?->id === $kp->id)>{{ $kp->kode }} · {{ $kp->nama }}</option>
-					@endforeach
-				</select>
+				<p class="mt-1 text-xs text-slate-400">Kolom pertama: NO PA. PA dari file otomatis masuk Master Data PA. <a href="{{ route('admin.assignments.template') }}" class="font-semibold text-sky-600 hover:text-sky-800">Unduh template</a></p>
 			</div>
 			<div class="flex items-end">
 				<button class="w-full rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Preview Batch</button>
 			</div>
 		</form>
+	@else
+		<div class="mb-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-500">Pilih Kantor Perwakilan di atas dulu untuk upload file batch.</div>
 	@endif
 
 	@if ($selectedKantorPerwakilan)

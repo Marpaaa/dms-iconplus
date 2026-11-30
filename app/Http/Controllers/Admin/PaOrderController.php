@@ -10,6 +10,10 @@ use App\Models\PaOrder;
 use App\Models\Region;
 use App\Services\AuditLogger;
 use Illuminate\Http\Request;
+use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PaOrderController extends Controller
 {
@@ -112,6 +116,220 @@ class PaOrderController extends Controller
         return back()->with('status', 'Geocoding PA masuk antrean. Muat ulang halaman setelah worker selesai.');
     }
 
+    /**
+     * Template Excel import Master PA: NO PA | ID PELANGGAN | WILAYAH | CATATAN.
+     * WILAYAH diisi nama kabupaten/kota sesuai Master Wilayah.
+     */
+    public function template()
+    {
+        $this->authorize('uploadPa');
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Import PA');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'WILAYAH', 'CATATAN']], null, 'A1');
+        $sheet->getStyle('1:1')->getFont()->setBold(true);
+        $sheet->freezePane('A2');
+        foreach (['A', 'B', 'C', 'D'] as $column) {
+            $sheet->getColumnDimension($column)->setAutoSize(true);
+        }
+
+        $petunjuk = $spreadsheet->createSheet();
+        $petunjuk->setTitle('Petunjuk');
+        $petunjuk->fromArray([
+            ['Cara pakai template ini'],
+            ['1. Isi kolom NO PA dengan nomor PA (wajib, tidak boleh sama dengan yang sudah ada).'],
+            ['2. Kolom ID PELANGGAN dan CATATAN boleh dikosongkan.'],
+            ['3. Kolom WILAYAH diisi nama kabupaten/kota sesuai Master Wilayah (mis. Kota Bandung). Kalau dikosongkan, PA dibuat tanpa wilayah.'],
+            ['4. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
+            ['5. PA yang sudah ada atau wilayahnya tidak ditemukan akan dilewati dan dilaporkan.'],
+        ], null, 'A1');
+        $petunjuk->getColumnDimension('A')->setAutoSize(true);
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, 'template-import-pa.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /**
+     * Import Excel ke Master Data PA. PA baru dibuat UNASSIGNED dengan
+     * tanggal hari ini; PA yang sudah ada atau wilayahnya tidak ditemukan
+     * dilewati dan dilaporkan.
+     */
+    public function import(Request $request)
+    {
+        $this->authorize('uploadPa');
+
+        $request->validate([
+            'pa_file' => ['required', 'file', 'extensions:xlsx,xls,csv', 'max:2048'],
+        ]);
+
+        try {
+            $rows = $this->readImportRowsFromFile($request->file('pa_file'));
+        } catch (\Throwable) {
+            return back()->withErrors([
+                'pa_file' => 'File tidak bisa dibaca sebagai Excel/CSV. Pakai template Excel yang sudah disediakan.',
+            ]);
+        }
+
+        if ($rows === []) {
+            return back()->withErrors([
+                'pa_file' => 'File tidak berisi nomor PA. Pakai template Excel (kolom pertama: NO PA).',
+            ]);
+        }
+
+        $regionMap = $this->regionMapByKabupaten();
+        $existing = PaOrder::query()
+            ->whereIn('pa_number', array_column($rows, 'pa_number'))
+            ->pluck('pa_number')
+            ->map(fn ($number) => mb_strtoupper(trim($number)))
+            ->all();
+
+        $created = 0;
+        $skipped = [];
+        $seen = [];
+        foreach ($rows as $row) {
+            $number = $row['pa_number'];
+            $key = mb_strtoupper(trim($number));
+
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+
+            if (in_array($key, $existing, true)) {
+                $skipped[] = ['pa_number' => $number, 'alasan' => 'Sudah ada di Master Data PA'];
+                continue;
+            }
+
+            $region = null;
+            if ($row['wilayah'] !== null) {
+                $region = $regionMap[mb_strtolower(trim($row['wilayah']))] ?? null;
+
+                if (! $region) {
+                    $skipped[] = ['pa_number' => $number, 'alasan' => 'Wilayah tidak ditemukan'];
+                    continue;
+                }
+            }
+
+            PaOrder::firstOrCreate(
+                ['pa_number' => $number],
+                [
+                    'customer_id' => $row['customer_id'],
+                    'customer_name' => $row['customer_id'] ?: $number,
+                    'notes' => $row['notes'],
+                    'region_id' => $region?->id,
+                    'kantor_perwakilan_id' => $region?->kantor_perwakilan_id,
+                    'pa_date' => now()->toDateString(),
+                    'current_status' => PaOrder::STATUS_UNASSIGNED,
+                ]
+            );
+            $created++;
+        }
+
+        $message = $created . ' PA baru masuk Master Data PA.';
+        if ($skipped !== []) {
+            $message .= ' ' . count($skipped) . ' dilewati.';
+        }
+
+        return back()->with('status', $message)->with('pa_import_skipped', array_slice($skipped, 0, 20));
+    }
+
+    /**
+     * Tambah satu PA secara manual dari halaman Master Data PA.
+     */
+    public function store(Request $request)
+    {
+        $this->authorize('uploadPa');
+
+        $data = $request->validate([
+            'pa_number' => ['required', 'string', 'max:255', 'unique:pa_orders,pa_number'],
+            'customer_id' => ['nullable', 'string', 'max:255'],
+            'region_id' => ['nullable', 'integer', 'exists:regions,id'],
+            'pa_date' => ['required', 'date'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $region = $data['region_id'] ? Region::find($data['region_id']) : null;
+
+        PaOrder::create([
+            'pa_number' => trim($data['pa_number']),
+            'customer_id' => $data['customer_id'] ? trim($data['customer_id']) : null,
+            'customer_name' => $data['customer_id'] ? trim($data['customer_id']) : trim($data['pa_number']),
+            'notes' => $data['notes'] ? trim($data['notes']) : null,
+            'region_id' => $region?->id,
+            'kantor_perwakilan_id' => $region?->kantor_perwakilan_id,
+            'pa_date' => $data['pa_date'],
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+        ]);
+
+        return back()->with('status', 'PA ' . trim($data['pa_number']) . ' berhasil ditambahkan ke Master Data PA.');
+    }
+
+    private function readImportRowsFromFile(UploadedFile $file): array
+    {
+        $spreadsheet = IOFactory::load($file->getRealPath());
+        $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+
+        $importRows = [];
+        foreach ($rows as $row) {
+            $number = trim((string) ($row[0] ?? ''));
+
+            if ($number === '') {
+                continue;
+            }
+
+            if (in_array(mb_strtolower($number), ['no pa', 'no. pa', 'pa_number', 'pa number'], true)) {
+                continue;
+            }
+
+            $customerId = trim((string) ($row[1] ?? ''));
+            $wilayah = trim((string) ($row[2] ?? ''));
+            $notes = trim((string) ($row[3] ?? ''));
+
+            $importRows[] = [
+                'pa_number' => $number,
+                'customer_id' => $customerId !== '' ? $customerId : null,
+                'wilayah' => $wilayah !== '' ? $wilayah : null,
+                'notes' => $notes !== '' ? $notes : null,
+            ];
+        }
+
+        return $importRows;
+    }
+
+    /**
+     * Peta nama kabupaten/kota (huruf kecil) ke Region. Kalau ada beberapa
+     * baris dengan nama yang sama, yang didahulukan adalah wilayah induk
+     * (tanpa kecamatan/kelurahan).
+     */
+    private function regionMapByKabupaten(): array
+    {
+        $map = [];
+        $regions = Region::query()->orderBy('kabupaten_kota')->get();
+
+        foreach ($regions as $region) {
+            $key = mb_strtolower(trim((string) $region->kabupaten_kota));
+
+            if (! isset($map[$key])) {
+                $map[$key] = $region;
+                continue;
+            }
+
+            $current = $map[$key];
+            $currentIsChild = $current->kecamatan !== null || $current->kelurahan !== null;
+            $candidateIsParent = $region->kecamatan === null && $region->kelurahan === null;
+
+            if ($currentIsChild && $candidateIsParent) {
+                $map[$key] = $region;
+            }
+        }
+
+        return $map;
+    }
     /**
      * Koreksi manual oleh Admin (Blueprint 11.3). PaOrderObserver otomatis
      * mencatat field apa yang berubah; di sini kita tambahkan log eksplisit
