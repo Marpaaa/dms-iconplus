@@ -61,6 +61,8 @@ class PaOrderController extends Controller
                 PaOrder::GEOCODE_STATUS_OK => 'Lokasi ditemukan',
                 PaOrder::GEOCODE_STATUS_FAILED => 'Perlu tindakan',
             ],
+            'kecamatanList' => Region::query()->whereNotNull('kecamatan')->distinct()->orderBy('kecamatan')->pluck('kecamatan'),
+            'kelurahanList' => Region::query()->whereNotNull('kelurahan')->distinct()->orderBy('kelurahan')->pluck('kelurahan'),
         ]);
     }
 
@@ -248,17 +250,38 @@ class PaOrderController extends Controller
         $data = $request->validate([
             'pa_number' => ['required', 'string', 'max:255', 'unique:pa_orders,pa_number'],
             'customer_id' => ['nullable', 'string', 'max:255'],
-            'region_id' => ['nullable', 'integer', 'exists:regions,id'],
+            'contact_phone' => ['nullable', 'string', 'max:50'],
+            'address' => ['nullable', 'string'],
+            'region_id' => ['nullable', 'integer', 'exists:regions,id', 'required_with:kecamatan,kelurahan'],
+            'kecamatan' => ['nullable', 'string', 'max:150'],
+            'kelurahan' => ['nullable', 'string', 'max:150'],
             'pa_date' => ['required', 'date'],
             'notes' => ['nullable', 'string'],
         ]);
 
         $region = $data['region_id'] ? Region::find($data['region_id']) : null;
+        $kecamatan = $data['kecamatan'] ? trim($data['kecamatan']) : null;
+        $kelurahan = $data['kelurahan'] ? trim($data['kelurahan']) : null;
+
+        // Kecamatan/Kelurahan diisi -> PA menunjuk baris wilayah yang
+        // sedetail itu (dibuat kalau belum ada), KP-nya ikut wilayah induk.
+        if ($region && ($kecamatan || $kelurahan)) {
+            $region = Region::firstOrCreate(
+                [
+                    'kabupaten_kota' => $region->kabupaten_kota,
+                    'kecamatan' => $kecamatan,
+                    'kelurahan' => $kelurahan,
+                ],
+                ['kantor_perwakilan_id' => $region->kantor_perwakilan_id]
+            );
+        }
 
         PaOrder::create([
             'pa_number' => trim($data['pa_number']),
             'customer_id' => $data['customer_id'] ? trim($data['customer_id']) : null,
             'customer_name' => $data['customer_id'] ? trim($data['customer_id']) : trim($data['pa_number']),
+            'contact_phone' => $data['contact_phone'] ? trim($data['contact_phone']) : null,
+            'address' => $data['address'] ? trim($data['address']) : null,
             'notes' => $data['notes'] ? trim($data['notes']) : null,
             'region_id' => $region?->id,
             'kantor_perwakilan_id' => $region?->kantor_perwakilan_id,

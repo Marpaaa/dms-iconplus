@@ -96,6 +96,13 @@
 					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">ID Pelanggan</label>
 						<input type="text" name="customer_id" value="{{ old('customer_id') }}" placeholder="ID pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Telepon</label>
+						<input type="text" name="contact_phone" value="{{ old('contact_phone') }}" placeholder="No. telepon pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div class="sm:col-span-2">
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Alamat</label>
+						<input type="text" name="address" value="{{ old('address') }}" placeholder="Alamat pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>
 					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Wilayah</label>
@@ -107,6 +114,23 @@
 						</select>
 					</div>
 					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kecamatan</label>
+						<input type="text" name="kecamatan" list="kecamatan-list" value="{{ old('kecamatan') }}" placeholder="Kecamatan (isi setelah pilih Wilayah)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+						<datalist id="kecamatan-list">
+							@foreach ($kecamatanList as $kecamatan)
+								<option value="{{ $kecamatan }}"></option>
+							@endforeach
+						</datalist>
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kelurahan</label>
+						<input type="text" name="kelurahan" list="kelurahan-list" value="{{ old('kelurahan') }}" placeholder="Kelurahan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+						<datalist id="kelurahan-list">
+							@foreach ($kelurahanList as $kelurahan)
+								<option value="{{ $kelurahan }}"></option>
+							@endforeach
+						</datalist>
+					</div>					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Tanggal PA *</label>
 						<input type="date" name="pa_date" required value="{{ old('pa_date', now()->toDateString()) }}" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>

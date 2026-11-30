@@ -143,6 +143,63 @@ class PaMasterTest extends TestCase
         ]);
     }
 
+    public function test_manual_pa_with_phone_address_and_kecamatan(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $kp = \App\Models\KantorPerwakilan::create([
+            'kode' => 'TSM',
+            'nama' => 'KP Tasikmalaya',
+        ]);
+        $region = Region::create([
+            'kabupaten_kota' => 'Kab. Garut',
+            'kantor_perwakilan_id' => $kp->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.pa.store'), [
+                'pa_number' => 'PA-LENGKAP-001',
+                'customer_id' => 'CUST-LENGKAP',
+                'contact_phone' => '081234567890',
+                'address' => 'Jl. Merdeka No. 1',
+                'region_id' => $region->id,
+                'kecamatan' => 'Garut Kota',
+                'kelurahan' => 'Sukagalih',
+                'pa_date' => now()->toDateString(),
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status', 'PA PA-LENGKAP-001 berhasil ditambahkan ke Master Data PA.');
+
+        $child = Region::query()
+            ->where('kabupaten_kota', 'Kab. Garut')
+            ->where('kecamatan', 'Garut Kota')
+            ->where('kelurahan', 'Sukagalih')
+            ->first();
+        $this->assertNotNull($child);
+        $this->assertSame($kp->id, $child->kantor_perwakilan_id);
+
+        $this->assertDatabaseHas('pa_orders', [
+            'pa_number' => 'PA-LENGKAP-001',
+            'contact_phone' => '081234567890',
+            'address' => 'Jl. Merdeka No. 1',
+            'region_id' => $child->id,
+            'kantor_perwakilan_id' => $kp->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+        ]);
+    }
+
+    public function test_manual_pa_kecamatan_requires_wilayah(): void
+    {
+        $admin = $this->userWithRole('admin');
+
+        $this->actingAs($admin)
+            ->from(route('admin.pa.index'))
+            ->post(route('admin.pa.store'), [
+                'pa_number' => 'PA-TANPA-WILAYAH',
+                'kecamatan' => 'Garut Kota',
+                'pa_date' => now()->toDateString(),
+            ])
+            ->assertSessionHasErrors('region_id');
+    }
     public function test_manual_pa_requires_unique_pa_number(): void
     {
         $admin = $this->userWithRole('admin');

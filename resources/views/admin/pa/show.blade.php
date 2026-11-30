@@ -35,7 +35,6 @@
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Wilayah</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</dd></div>
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Kecamatan / Kelurahan</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->region?->kecamatan ?? '-' }} / {{ $paOrder->region?->kelurahan ?? '-' }}</dd></div>
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Petugas</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->currentOfficer?->name ?? 'Belum ditugaskan' }}</dd></div>
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Aging</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->aging }} hari</dd></div>
             </dl>
 
             <section class="mt-5 rounded-xl border border-sky-200 bg-sky-50 p-4">
