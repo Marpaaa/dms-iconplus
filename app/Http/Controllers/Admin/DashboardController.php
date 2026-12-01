@@ -69,12 +69,16 @@ class DashboardController extends Controller
         $sla = SlaSetting::first() ?? new SlaSetting(['sla_days' => 14]);
 
         $regions = $this->filteredPaOrders($filters)
-            ->join('regions', 'regions.id', '=', 'pa_orders.region_id')
+            ->leftJoin('regions', 'regions.id', '=', 'pa_orders.region_id')
             ->selectRaw(
-                'regions.kabupaten_kota as wilayah, COUNT(*) as total, SUM(CASE WHEN current_status IN (?, ?, ?, ?, ?, ?, ?) THEN 1 ELSE 0 END) as done',
+                'COALESCE(pa_orders.wilayah, regions.kabupaten_kota) as wilayah, COUNT(*) as total, SUM(CASE WHEN current_status IN (?, ?, ?, ?, ?, ?, ?) THEN 1 ELSE 0 END) as done',
                 $doneStatuses
             )
-            ->groupBy('regions.kabupaten_kota')
+            ->where(function ($query) {
+                $query->whereNotNull('pa_orders.wilayah')
+                    ->orWhereNotNull('regions.kabupaten_kota');
+            })
+            ->groupByRaw('COALESCE(pa_orders.wilayah, regions.kabupaten_kota)')
             ->get()
             ->map(fn ($row) => [
                 'wilayah' => $row->wilayah,
@@ -322,13 +326,17 @@ class DashboardController extends Controller
         $this->authorize('viewDashboard');
 
         $rows = PaOrder::query()
-            ->join('regions', 'regions.id', '=', 'pa_orders.region_id')
+            ->leftJoin('regions', 'regions.id', '=', 'pa_orders.region_id')
             ->selectRaw("
-                regions.kabupaten_kota as wilayah,
+                COALESCE(pa_orders.wilayah, regions.kabupaten_kota) as wilayah,
                 COUNT(*) as total,
                 SUM(CASE WHEN current_status = ? THEN 1 ELSE 0 END) as done
             ", [PaOrder::STATUS_DONE])
-            ->groupBy('regions.kabupaten_kota')
+            ->where(function ($query) {
+                $query->whereNotNull('pa_orders.wilayah')
+                    ->orWhereNotNull('regions.kabupaten_kota');
+            })
+            ->groupByRaw('COALESCE(pa_orders.wilayah, regions.kabupaten_kota)')
             ->get()
             ->map(fn ($row) => [
                 'wilayah' => $row->wilayah,
