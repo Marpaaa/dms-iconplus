@@ -48,6 +48,60 @@ class PaMasterTest extends TestCase
             ->assertSee('ASSIGNED');
     }
 
+    public function test_admin_can_filter_pa_by_manual_wilayah_and_kp(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $kpBandung = \App\Models\KantorPerwakilan::create(['kode' => 'BDG', 'nama' => 'KP Bandung']);
+        $kpCirebon = \App\Models\KantorPerwakilan::create(['kode' => 'CRB', 'nama' => 'KP Cirebon']);
+        $region = Region::create(['kabupaten_kota' => 'Kab. Garut']);
+
+        // PA baru: wilayah ketik manual, region_id kosong.
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-FILTER-WILAYAH',
+            'wilayah' => 'Kota Bandung',
+            'kantor_perwakilan_id' => $kpBandung->id,
+            'region_id' => null,
+        ]);
+        // PA lama: wilayah kosong, wilayahnya dari region.
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-FILTER-LAMA',
+            'wilayah' => null,
+            'region_id' => $region->id,
+            'kantor_perwakilan_id' => $kpCirebon->id,
+        ]);
+        // PA lain di KP Bandung tapi wilayah berbeda.
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-FILTER-LAIN',
+            'wilayah' => 'Kab. Tasikmalaya',
+            'kantor_perwakilan_id' => $kpBandung->id,
+            'region_id' => null,
+        ]);
+
+        // Filter wilayah manual: PA baru ketemu.
+        $this->actingAs($admin)
+            ->get(route('admin.pa.index', ['wilayah' => 'Kota Bandung']))
+            ->assertOk()
+            ->assertSee('PA-FILTER-WILAYAH')
+            ->assertDontSee('PA-FILTER-LAMA')
+            ->assertDontSee('PA-FILTER-LAIN');
+
+        // Filter wilayah: PA lama ketemu lewat kabupaten_kota region-nya.
+        $this->actingAs($admin)
+            ->get(route('admin.pa.index', ['wilayah' => 'Kab. Garut']))
+            ->assertOk()
+            ->assertSee('PA-FILTER-LAMA')
+            ->assertDontSee('PA-FILTER-WILAYAH')
+            ->assertDontSee('PA-FILTER-LAIN');
+
+        // Filter KP: hanya PA di KP Bandung.
+        $this->actingAs($admin)
+            ->get(route('admin.pa.index', ['kantor_perwakilan_id' => $kpBandung->id]))
+            ->assertOk()
+            ->assertSee('PA-FILTER-WILAYAH')
+            ->assertSee('PA-FILTER-LAIN')
+            ->assertDontSee('PA-FILTER-LAMA');
+    }
+
     private function makeImportFile(array $rows): UploadedFile
     {
         $spreadsheet = new Spreadsheet();

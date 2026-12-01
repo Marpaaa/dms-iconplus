@@ -139,7 +139,7 @@
 			</section>
 		</div>
 	@endcan
-	<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-6">
+	<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-7">
 		<input name="search" value="{{ request('search') }}" placeholder="Cari nomor PA, pelanggan, atau ID" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white">
 		<select name="status" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua status</option>
@@ -153,10 +153,16 @@
 				<option value="{{ $status }}" @selected(request('geocode_status') === $status)>{{ $label }}</option>
 			@endforeach
 		</select>
-		<select name="region_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
+		<select name="wilayah" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua wilayah</option>
-			@foreach ($regions as $region)
-				<option value="{{ $region->id }}" @selected((string) request('region_id') === (string) $region->id)>{{ $region->kabupaten_kota }}{{ $region->kecamatan ? ' - '.$region->kecamatan : '' }}</option>
+			@foreach ($wilayahOptions as $wilayahOption)
+				<option value="{{ $wilayahOption }}" @selected(request('wilayah') === $wilayahOption)>{{ $wilayahOption }}</option>
+			@endforeach
+		</select>
+		<select name="kantor_perwakilan_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
+			<option value="">Semua KP</option>
+			@foreach ($kantorPerwakilans as $kantor)
+				<option value="{{ $kantor->id }}" @selected((string) request('kantor_perwakilan_id') === (string) $kantor->id)>{{ $kantor->nama }}</option>
 			@endforeach
 		</select>
 		<select name="officer_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">

@@ -35,7 +35,18 @@ class PaOrderController extends Controller
             })
             ->when($request->filled('status'), fn ($query) => $query->where('current_status', $request->input('status')))
             ->when($request->filled('geocode_status'), fn ($query) => $query->where('geocode_status', $request->input('geocode_status')))
-            ->when($request->filled('region_id'), fn ($query) => $query->where('region_id', $request->integer('region_id')))
+            ->when($request->filled('wilayah'), function ($query) use ($request) {
+                $wilayah = (string) $request->string('wilayah')->trim();
+
+                $query->where(function ($query) use ($wilayah) {
+                    $query->where('wilayah', $wilayah)
+                        ->orWhere(function ($query) use ($wilayah) {
+                            $query->whereNull('wilayah')
+                                ->whereHas('region', fn ($regionQuery) => $regionQuery->where('kabupaten_kota', $wilayah));
+                        });
+                });
+            })
+            ->when($request->filled('kantor_perwakilan_id'), fn ($query) => $query->where('kantor_perwakilan_id', $request->integer('kantor_perwakilan_id')))
             ->when($request->filled('officer_id'), fn ($query) => $query->where('current_officer_id', $request->integer('officer_id')))
             ->when($request->filled('pa_date'), fn ($query) => $query->whereDate('pa_date', $request->input('pa_date')))
             ->orderByDesc('pa_date')
@@ -43,12 +54,12 @@ class PaOrderController extends Controller
 
         return view('admin.pa.index', [
             'paOrders' => $query->paginate(25)->withQueryString(),
-            'regions' => Region::query()
-                ->whereNull('kecamatan')
-                ->whereNull('kelurahan')
-                ->orderBy('kabupaten_kota')
-                ->get()
-                ->unique('kabupaten_kota')
+            'wilayahOptions' => collect()
+                ->merge(PaOrder::query()->whereNotNull('wilayah')->distinct()->pluck('wilayah'))
+                ->merge(Region::query()->distinct()->pluck('kabupaten_kota'))
+                ->filter()
+                ->unique()
+                ->sort()
                 ->values(),
             'officers' => Officer::query()->where('is_active', true)->orderBy('name')->get(),
             'statuses' => [
