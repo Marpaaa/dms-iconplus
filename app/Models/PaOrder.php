@@ -38,7 +38,7 @@ class PaOrder extends Model
     protected $fillable = [
         'pa_number', 'customer_id', 'id_pln', 'id_pln_confirmed', 'customer_name', 'contact_phone', 'address',
         'latitude', 'longitude', 'geocode_status', 'geocode_error',
-        'region_id', 'wilayah', 'kecamatan', 'kelurahan', 'kantor_perwakilan_id', 'fat_point_id', 'splitter_id', 'port_number', 'pa_date'
+        'region_id', 'wilayah', 'kecamatan', 'kelurahan', 'kantor_perwakilan_id', 'fat_point_id', 'splitter_id', 'port_number', 'pa_date',
         'current_status', 'current_officer_id', 'assigned_date', 'started_at',
         'completed_at', 'kendala_reason_id', 'notes', 'qc_status',
         'qc_reject_reason_id', 'qc_note', 'bast_document_id', 'payment_status',
