@@ -76,7 +76,7 @@
     <nav class="mt-5 min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
         @foreach ($navGroups as $group)
             <div x-data="{ open: true }" class="{{ $loop->first ? '' : 'mt-5' }}">
-                <button type="button" @click="open = ! open" :aria-expanded="open.toString()" x-show="! sidebarCollapsed" x-cloak class="flex w-full items-center justify-between rounded-lg bg-white px-3 py-2 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-[#0d5a71] hover:bg-white/90">
+                <button type="button" @click="open = ! open" :aria-expanded="open.toString()" x-show="! sidebarCollapsed" x-cloak class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-white hover:bg-white/10">
                     <span>{{ $group['title'] }}</span>
                     <svg class="h-3 w-3 transition-transform" :class="open ? 'rotate-180' : ''" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                         <path stroke-linecap="round" stroke-linejoin="round" d="M6 9l6 6 6-6" />
