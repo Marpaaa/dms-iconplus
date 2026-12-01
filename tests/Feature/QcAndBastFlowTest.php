@@ -107,7 +107,7 @@ class QcAndBastFlowTest extends TestCase
             ->get(route('admin.qc.index', ['q' => 'CUST-QC-001']))
             ->assertOk()
             ->assertSee('PA-QC-001')
-            ->assertSee('Buka QC');
+            ->assertSee('Mulai QC');
 
         $this->actingAs($admin)
             ->get(route('admin.qc.show', $paOrder))
@@ -134,6 +134,10 @@ class QcAndBastFlowTest extends TestCase
             'to_status' => PaOrder::QC_STATUS_PASSED,
         ]);
 
+        PaOrder::query()->whereKey($paOrder->id)->update([
+            'current_status' => PaOrder::STATUS_DONE,
+        ]);
+
         $response = $this->actingAs($admin)
             ->post(route('admin.bast.generate'), [
                 'kantor_perwakilan_id' => $kantor->id,
@@ -156,7 +160,7 @@ class QcAndBastFlowTest extends TestCase
         ]);
         $this->assertDatabaseHas('status_logs', [
             'pa_id' => $paOrder->id,
-            'from_status' => PaOrder::QC_STATUS_PASSED,
+            'from_status' => PaOrder::STATUS_DONE,
             'to_status' => PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
         ]);
 

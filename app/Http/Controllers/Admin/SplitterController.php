@@ -5,24 +5,27 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\FatPoint;
 use App\Models\Splitter;
+use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 
 class SplitterController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('manageNetworkAssets');
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $splitters = Splitter::query()
             ->with('fatPoint')
             ->orderBy('nama_splitter')
-            ->paginate(20);
+            ->paginate($perPage)
+            ->withQueryString();
 
         $fatPoints = FatPoint::query()
             ->orderBy('nama_fat')
             ->get();
 
-        return view('admin.splitter.index', compact('splitters', 'fatPoints'));
+        return view('admin.splitter.index', compact('splitters', 'fatPoints', 'perPage'));
     }
 
     public function store(Request $request)

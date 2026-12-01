@@ -4,21 +4,24 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\QcRejectReason;
+use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class QcRejectReasonController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('manageQcRejectReasons');
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $reasons = QcRejectReason::query()
             ->orderByDesc('is_active')
             ->orderBy('label')
-            ->paginate(30);
+            ->paginate($perPage)
+            ->withQueryString();
 
-        return view('admin.qc-reject-reasons.index', compact('reasons'));
+        return view('admin.qc-reject-reasons.index', compact('reasons', 'perPage'));
     }
 
     public function store(Request $request)

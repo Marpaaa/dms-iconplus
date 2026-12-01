@@ -17,6 +17,12 @@
 			</div>
 		</div>
 
+		@if(method_exists($history, 'perPage'))
+			<div class="px-5">
+				<x-pagination-size-form :per-page="$perPage" />
+			</div>
+		@endif
+
 		<div class="overflow-x-auto">
 			<table class="w-full text-left text-sm">
 				<thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
