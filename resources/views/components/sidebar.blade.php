@@ -52,7 +52,7 @@
         ->first()['route'] ?? null;
 @endphp
 
-<aside class="app-sidebar hidden w-[260px] flex-shrink-0 border-r border-white/10 transition-[width] duration-200 lg:sticky lg:top-0 lg:flex lg:h-screen lg:flex-col" :class="sidebarCollapsed ? 'lg:w-20' : 'lg:w-[260px]'">
+<aside class="app-sidebar hidden w-[260px] flex-shrink-0 border-r border-white/10 transition-[width] duration-200 lg:fixed lg:inset-y-0 lg:left-0 lg:z-30 lg:flex lg:flex-col" :class="sidebarCollapsed ? 'lg:w-20' : 'lg:w-[260px]'">
     <div class="flex h-20 items-center justify-between gap-1 border-b border-white/10 px-2 font-semibold text-white">
         <div class="flex min-w-0 items-center gap-2">
             <div class="flex h-10 items-center justify-center overflow-hidden rounded-lg bg-white p-1" :class="sidebarCollapsed ? 'w-10' : 'w-[150px]'">
