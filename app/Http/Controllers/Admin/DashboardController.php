@@ -74,7 +74,7 @@ class DashboardController extends Controller
                 'regions.kabupaten_kota as wilayah, COUNT(*) as total, SUM(CASE WHEN current_status IN (?, ?, ?, ?, ?, ?, ?) THEN 1 ELSE 0 END) as done',
                 $doneStatuses
             )
-            ->groupBy('wilayah')
+            ->groupBy('regions.kabupaten_kota')
             ->get()
             ->map(fn ($row) => [
                 'wilayah' => $row->wilayah,
@@ -328,7 +328,7 @@ class DashboardController extends Controller
                 COUNT(*) as total,
                 SUM(CASE WHEN current_status = ? THEN 1 ELSE 0 END) as done
             ", [PaOrder::STATUS_DONE])
-            ->groupBy('wilayah')
+            ->groupBy('regions.kabupaten_kota')
             ->get()
             ->map(fn ($row) => [
                 'wilayah' => $row->wilayah,
