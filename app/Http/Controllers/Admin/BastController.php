@@ -35,6 +35,7 @@ class BastController extends Controller
         if ($selectedKantorPerwakilan) {
             $paOrders = PaOrder::query()
                 ->where('qc_status', PaOrder::QC_STATUS_PASSED)
+                ->where('current_status', PaOrder::QC_STATUS_PASSED)
                 ->whereNull('bast_document_id')
                 ->whereDoesntHave('bastItems')
                 ->where(function ($query) use ($selectedKantorPerwakilan) {
@@ -117,6 +118,7 @@ class BastController extends Controller
 
                 return $belongsToOffice
                     && $paOrder->qc_status === PaOrder::QC_STATUS_PASSED
+                    && $paOrder->current_status === PaOrder::QC_STATUS_PASSED
                     && blank($paOrder->bast_document_id)
                     && ! $paOrder->bastItems()->exists();
             });

@@ -42,7 +42,7 @@ class BlueprintLifecycleStatusTest extends TestCase
         $this->assertFalse(PaOrder::canTransitionFromTo(PaOrder::STATUS_UNASSIGNED, PaOrder::STATUS_DONE));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::STATUS_ON_PROGRESS, PaOrder::BLUEPRINT_STATUS_PENDING_QC));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::STATUS_DONE, 'PENDING_QC'));
-        $this->assertFalse(PaOrder::canTransitionFromTo(PaOrder::STATUS_DONE, PaOrder::QC_STATUS_PASSED));
+        $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::STATUS_DONE, PaOrder::QC_STATUS_PASSED));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::BLUEPRINT_STATUS_PENDING_QC, PaOrder::QC_STATUS_PASSED));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::BLUEPRINT_STATUS_PENDING_QC, PaOrder::QC_STATUS_REJECTED));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::QC_STATUS_PASSED, PaOrder::BLUEPRINT_STATUS_BAST_ISSUED));

@@ -574,4 +574,45 @@ class QcAndBastFlowTest extends TestCase
         $previewDisposition = $preview->headers->get('Content-Disposition');
         $this->assertStringContainsString('inline; filename=', $previewDisposition ?? '');
     }
+    public function test_bast_rejects_done_pa_whose_qc_already_passed(): void
+    {
+        $admin = User::factory()->create([
+            'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
+            'is_active' => true,
+        ]);
+        $kantor = KantorPerwakilan::create(['nama' => 'KP Bandung', 'kode' => 'BDG']);
+        $region = Region::create([
+            'kabupaten_kota' => 'Kota Bandung',
+            'kecamatan' => 'Coblong',
+            'kelurahan' => 'Dago',
+            'kantor_perwakilan_id' => $kantor->id,
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'pa_number' => 'PA-DONE-PASSED-001',
+            'region_id' => $region->id,
+            'kantor_perwakilan_id' => $kantor->id,
+            'current_status' => PaOrder::STATUS_DONE,
+            'qc_status' => PaOrder::QC_STATUS_PASSED,
+        ]);
+
+        // Daftar BAST tidak menampilkan PA DONE + QC lolos.
+        $this->actingAs($admin)
+            ->get(route('admin.bast.index', ['kantor_perwakilan_id' => $kantor->id]))
+            ->assertOk()
+            ->assertDontSee('PA-DONE-PASSED-001');
+
+        // Generate BAST ditolak dengan pesan eligibility yang sama.
+        $this->actingAs($admin)
+            ->from(route('admin.bast.index'))
+            ->post(route('admin.bast.generate'), [
+                'kantor_perwakilan_id' => $kantor->id,
+                'pa_ids' => [$paOrder->id],
+            ])
+            ->assertRedirect(route('admin.bast.index'))
+            ->assertSessionHasErrors('pa_ids');
+
+        $this->assertDatabaseCount('bast_documents', 0);
+        $this->assertDatabaseMissing('bast_items', ['pa_id' => $paOrder->id]);
+        $this->assertSame(PaOrder::STATUS_DONE, $paOrder->fresh()->current_status);
+    }
 }
