@@ -1,170 +1,257 @@
 @extends('layouts.petugas')
 
 @php
-    $active = 'dashboard';
+    $active = 'tasks';
     $title = 'Tugas Saya';
-    $subtitle = 'Eksekusi deaktivasi hari ini';
+    $subtitle = 'Tugas hari ini dan carry-over';
     $completion = $target > 0 ? round(($progress / $target) * 100) : 0;
     $routeData = $routeData ?? [];
     $routeOrigin = $routeOrigin ?? null;
     $routeOriginName = $routeOriginName ?? null;
+    $profileOfficer = auth()->user()->officer;
+    $workerName = $profileOfficer?->name ?? auth()->user()->name;
+    $nameParts = preg_split('/\s+/', trim((string) $workerName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    $initials = strtoupper(substr($nameParts[0] ?? 'P', 0, 1) . (count($nameParts) > 1 ? substr(end($nameParts), 0, 1) : ''));
+    $hour = now()->hour;
+    $greeting = $hour < 11 ? 'Selamat Pagi' : ($hour < 15 ? 'Selamat Siang' : ($hour < 18 ? 'Selamat Sore' : 'Selamat Malam'));
+    $completeStatuses = ['DONE', 'PENDING_QC', 'PASSED', 'BAST_ISSUED', 'BAST_VOID', 'PAID'];
+    $taskFilters = [
+        'all' => ['Semua', $tasks->count()],
+        'assigned' => ['Ditugaskan', $tasks->where('current_status', 'ASSIGNED')->count()],
+        'progress' => ['Diproses', $tasks->whereIn('current_status', ['ON_PROGRESS', 'REJECTED', 'CLOSE_ICRM'])->count()],
+        'done' => ['Selesai', $tasks->whereIn('current_status', $completeStatuses)->count()],
+        'kendala' => ['Kendala', $tasks->where('current_status', 'KENDALA')->count()],
+    ];
 @endphp
 
 @section('title', 'Tugas Saya')
 
 @section('content')
-    <div class="mx-auto w-full max-w-[440px] px-4 pb-2 pt-5 lg:mx-0 lg:max-w-none" data-reveal>
-        {{-- Hero ringkas --}}
-        <section class="page-panel p-5">
-            <div class="flex items-start justify-between gap-4">
-                <div>
-                    <span class="page-kicker">Operasional hari ini</span>
-                    <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Tugas Saya</h2>
-                    <p class="mt-1 text-sm text-slate-500">{{ now()->translatedFormat('l, d F Y') }}</p>
-                </div>
-                <div class="text-right">
-                    <p class="text-3xl font-extrabold text-brand-600">{{ $progress }}<span class="text-lg font-semibold text-slate-400">/{{ $target }}</span></p>
-                    <p class="mt-0.5 text-[11px] font-bold uppercase tracking-wider text-slate-400">Selesai</p>
-                </div>
+    <div class="space-y-5" data-reveal>
+        <section class="flex items-center gap-3 px-1 py-1">
+            <div class="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-sky-100 text-lg font-extrabold text-sky-800 ring-4 ring-white">
+                {{ $initials }}
             </div>
-
-            <div class="mt-6">
-                <div class="mb-2 flex justify-between text-xs font-semibold text-slate-500">
-                    <span>Progress pekerjaan</span>
-                    <span class="text-slate-700">{{ $completion }}%</span>
-                </div>
-                <div class="h-2 overflow-hidden rounded-full bg-slate-100">
-                    <div class="h-full rounded-full bg-brand-500 transition-all duration-700" style="width: {{ $completion }}%"></div>
+            <div class="min-w-0 flex-1">
+                <p class="text-sm font-bold text-slate-500">{{ $greeting }},</p>
+                <h1 class="truncate text-xl font-extrabold text-slate-950">{{ $workerName }}</h1>
+                <div class="mt-1 flex flex-wrap gap-1.5">
+                    @if ($profileOfficer?->kantorPerwakilan?->nama)
+                        <x-mobile.pill-label>{{ $profileOfficer->kantorPerwakilan->nama }}</x-mobile.pill-label>
+                    @endif
+                    @if ($profileOfficer?->region?->kabupaten_kota)
+                        <x-mobile.pill-label tone="slate">{{ $profileOfficer->region->kabupaten_kota }}</x-mobile.pill-label>
+                    @endif
+                    @if (! $profileOfficer?->kantorPerwakilan?->nama && ! $profileOfficer?->region?->kabupaten_kota)
+                        <x-mobile.pill-label tone="slate">Petugas Lapangan</x-mobile.pill-label>
+                    @endif
                 </div>
             </div>
         </section>
 
-        {{-- Statistik ringkas --}}
-        <div class="mt-4 grid grid-cols-3 gap-3">
-            <div class="page-panel p-3.5">
-                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Total</p>
-                <p class="mt-1.5 text-2xl font-extrabold text-slate-900">{{ $target }}</p>
+        <x-mobile.card class="p-5">
+            <div class="flex items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <x-mobile.pill-label tone="blue">Operasional Hari Ini</x-mobile.pill-label>
+                    <p class="mt-3 text-sm font-semibold text-slate-500">{{ now()->translatedFormat('l, d F Y') }}</p>
+                </div>
+                <div class="shrink-0 text-right">
+                    <p class="text-2xl font-extrabold leading-tight text-slate-950">{{ $progress }}<span class="text-base font-bold text-slate-400"> / {{ $target }}</span></p>
+                    <p class="text-[10px] font-extrabold uppercase tracking-[0.13em] text-slate-500">Selesai / Total</p>
+                </div>
             </div>
-            <div class="page-panel p-3.5">
-                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Selesai</p>
-                <p class="mt-1.5 text-2xl font-extrabold text-emerald-600">{{ $progress }}</p>
+            <x-mobile.progress-bar class="mt-5" :percent="$completion" label="Progress aktivasi" />
+            <div class="mt-5 grid grid-cols-3 gap-2.5">
+                <x-mobile.stat-box label="Total" :value="$target" />
+                <x-mobile.stat-box label="Selesai" :value="$progress" tone="green" />
+                <x-mobile.stat-box label="Kendala" :value="$taskFilters['kendala'][1]" tone="orange" />
             </div>
-            <div class="page-panel p-3.5">
-                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Kendala</p>
-                <p class="mt-1.5 text-2xl font-extrabold text-amber-600">{{ $tasks->where('current_status', 'KENDALA')->count() }}</p>
-            </div>
-        </div>
+        </x-mobile.card>
 
-        {{-- Judul daftar --}}
-        <div class="mt-6 flex items-center justify-between">
-            <div>
-                <h2 class="text-lg font-extrabold text-slate-900">Daftar PA</h2>
-                <p class="text-sm text-slate-500">{{ $tasks->count() }} tugas hari ini dan carry-over</p>
+        <x-mobile.card class="space-y-4 overflow-hidden p-5">
+            <div class="flex items-center justify-between gap-3">
+                <div>
+                    <x-mobile.pill-label tone="slate">Rute Kerja Terpadu</x-mobile.pill-label>
+                    <p class="mt-2 text-sm font-extrabold text-slate-900">{{ $routeStopCount }} Stop Belum Selesai</p>
+                </div>
+                @if ($nextTask)
+                    <x-mobile.status-badge status="ASSIGNED" label="Tujuan berikutnya" />
+                @endif
             </div>
-            <a href="{{ route('petugas.tasks.history') }}" class="flex min-h-11 items-center rounded-xl border border-slate-200 bg-white px-3.5 text-sm font-bold text-slate-700 shadow-sm hover:bg-slate-50">Riwayat</a>
-        </div>
 
-        {{-- Rute kerja: kartu putih, satu aksi utama --}}
-        <section class="mt-4 rounded-[20px] border border-slate-200 bg-white p-5 shadow-sm" aria-label="Rute kerja">
-            <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-brand-700">Rute kerja hari ini</p>
-            <p class="mt-1.5 text-sm font-bold text-slate-900">
-                {{ $routeStopCount }} PA yang masih perlu dikunjungi
-                @if ($nextTask) <span class="font-medium text-slate-500">· berikutnya {{ $nextTask->pa_number }}</span> @endif
-            </p>
-            <p id="route-location-status" class="mt-1 text-xs leading-relaxed text-slate-500">
+            @if ($nextTask)
+                @php
+                    $nextRouteMeta = $routeData[$nextTask->id] ?? [];
+                    $nextAddress = $nextTask->address ?: $nextTask->region?->kabupaten_kota;
+                @endphp
+                <div class="rounded-2xl bg-slate-50 p-4">
+                    <p class="text-[10px] font-extrabold uppercase tracking-[0.13em] text-slate-500">Tujuan berikutnya</p>
+                    <p class="mt-1 break-words font-mono text-base font-extrabold text-slate-950">{{ $nextTask->pa_number }}</p>
+                    <p class="mt-1 break-words text-sm leading-5 text-slate-600">{{ $nextAddress ?: 'Alamat belum tersedia' }}</p>
+                    <p class="mt-2 text-xs font-bold text-sky-800">
+                        {{ $nextRouteMeta['distance'] ?? 'Jarak belum dihitung' }}
+                        @if ($routeOrigin === 'kp') dari kantor {{ $routeOriginName ?? 'KP' }}
+                        @elseif ($routeOrigin === 'lokasi') dari lokasi petugas
+                        @endif
+                    </p>
+                </div>
+            @else
+                <p class="rounded-2xl bg-slate-50 p-4 text-sm text-slate-600">Belum ada tujuan aktif. Daftar PA hari ini akan muncul di bawah.</p>
+            @endif
+
+            <div class="grid gap-2">
+                @if ($nextTask && $nextTaskNavigationUrl)
+                    <x-mobile.btn-dark :href="$nextTaskNavigationUrl" target="_blank" rel="noopener noreferrer" class="w-full">
+                        Lanjut ke PA Terdekat (Maps)
+                    </x-mobile.btn-dark>
+                @endif
+                <div class="grid grid-cols-2 gap-2">
+                    <button id="route-location-button" type="button" class="inline-flex min-h-11 items-center justify-center rounded-2xl border border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-700 hover:bg-slate-50" aria-label="Gunakan lokasi saya">
+                        <x-dashboard-icon name="location" class="mr-1.5 h-4 w-4" />Lokasi Saya
+                    </button>
+                    @if ($workRouteUrl)
+                            <x-mobile.btn-outline :href="$workRouteUrl" target="_blank" rel="noopener noreferrer" class="px-2 text-xs">
+                                <span>Semua Rute ({{ min($routeStopCount, 10) }})</span>
+                                <span class="sr-only">Buka rute lengkap ({{ min($routeStopCount, 10) }} stop)</span>
+                        </x-mobile.btn-outline>
+                    @else
+                        <span class="inline-flex min-h-11 items-center justify-center rounded-2xl border border-slate-100 bg-slate-50 px-2 text-center text-xs font-bold text-slate-400">Rute lengkap belum tersedia</span>
+                    @endif
+                </div>
+                @if ($nextTaskWazeUrl)
+                    <x-mobile.btn-outline :href="$nextTaskWazeUrl" target="_blank" rel="noopener noreferrer" class="w-full">
+                        Buka di Waze
+                    </x-mobile.btn-outline>
+                @endif
+            </div>
+            <p id="route-location-status" class="text-xs leading-5 text-slate-500">
                 @if ($routeOrigin === 'lokasi')
                     Lokasi aktif: {{ number_format($originLat, 5) }}, {{ number_format($originLng, 5) }}@if ($locationAccuracy !== null) · akurasi ±{{ round($locationAccuracy) }} m @endif
                 @elseif ($routeOrigin === 'kp')
-                    Rute diurutkan dari kantor {{ $routeOriginName }}. Ketuk "Gunakan lokasi saya" untuk rute dari lokasimu.
+                    Rute diurutkan dari kantor {{ $routeOriginName }}. Ketuk Lokasi Saya untuk memperbarui titik awal.
                 @else
                     Lokasi belum digunakan; urutan mengikuti data wilayah.
                 @endif
             </p>
             @if ($routeOrigin === 'lokasi')
-                <p class="mt-2 text-xs font-semibold text-brand-700">Diurutkan sebagai rute dari lokasimu — ikuti nomor urut dari atas ke bawah.</p>
+                <p class="text-[11px] leading-5 text-slate-400">Diurutkan sebagai rute dari lokasimu — ikuti nomor urut dari atas ke bawah.</p>
             @elseif ($routeOrigin === 'kp')
-                <p class="mt-2 text-xs font-semibold text-brand-700">Diurutkan sebagai rute dari kantor {{ $routeOriginName }} — ikuti nomor urut dari atas ke bawah.</p>
+                <p class="text-[11px] leading-5 text-slate-400">Diurutkan sebagai rute dari kantor {{ $routeOriginName }} — ikuti nomor urut dari atas ke bawah.</p>
             @endif
+            <p class="text-[11px] leading-5 text-slate-400">Urutan rute mengikuti lokasi petugas atau kantor KP yang tersedia. Jarak merupakan perkiraan.</p>
+        </x-mobile.card>
 
-            <div class="mt-4 space-y-2">
-                @if ($nextTask && $nextTaskNavigationUrl)
-                    <a href="{{ $nextTaskNavigationUrl }}" target="_blank" rel="noopener noreferrer" class="flex min-h-12 w-full items-center justify-center rounded-xl bg-brand-600 px-4 text-sm font-bold text-white shadow-sm hover:bg-brand-700">Lanjut ke PA Terdekat &rarr;</a>
-                @endif
-                <div class="flex gap-2">
-                    <button id="route-location-button" type="button" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Gunakan lokasi saya</button>
-                    @if ($nextTaskWazeUrl)
-                        <a href="{{ $nextTaskWazeUrl }}" target="_blank" rel="noopener noreferrer" class="inline-flex min-h-11 flex-1 items-center justify-center rounded-xl border border-slate-200 bg-white px-3 text-sm font-bold text-slate-700 hover:bg-slate-50">Buka di Waze</a>
-                    @endif
-                </div>
-                @if ($workRouteUrl)
-                    <a href="{{ $workRouteUrl }}" target="_blank" rel="noopener noreferrer" class="flex min-h-11 w-full items-center justify-center rounded-xl bg-slate-100 px-4 text-sm font-bold text-slate-700 hover:bg-slate-200">Buka rute lengkap ({{ min($routeStopCount, 10) }} stop)</a>
-                @endif
+        <section class="space-y-3">
+            <div class="flex items-end justify-between gap-3">
+                <x-mobile.page-header eyebrow="Tugas lapangan" title="Daftar PA" subtitle="Tugas hari ini dan carry-over" />
+                <a href="{{ route('petugas.tasks.history') }}" class="mb-1 inline-flex min-h-11 shrink-0 items-center rounded-2xl border border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-700 shadow-sm">Riwayat</a>
+            </div>
+
+            <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filter tugas">
+                @foreach ($taskFilters as $filterKey => [$filterLabel, $filterCount])
+                    <button type="button" data-task-filter="{{ $filterKey }}" aria-pressed="{{ $filterKey === 'all' ? 'true' : 'false' }}"
+                        class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold {{ $filterKey === 'all' ? 'bg-slate-950 text-white' : 'bg-white text-slate-600' }}">
+                        {{ $filterLabel }} <span class="opacity-70">{{ $filterCount }}</span>
+                    </button>
+                @endforeach
+            </div>
+
+            <div class="space-y-3">
+                @forelse ($tasks as $task)
+                    @php
+                        $meta = $routeData[$task->id] ?? null;
+                        $isPriority = $nextTask && (int) $task->id === (int) $nextTask->id;
+                        $statusFilter = match ($task->current_status) {
+                            'ASSIGNED' => 'assigned',
+                            'ON_PROGRESS', 'REJECTED', 'CLOSE_ICRM' => 'progress',
+                            'KENDALA' => 'kendala',
+                            default => in_array($task->current_status, $completeStatuses, true) ? 'done' : 'all',
+                        };
+                    @endphp
+                    <article class="rounded-3xl border border-slate-100 bg-white p-4 shadow-[0_12px_34px_-24px_rgba(15,23,42,0.3)]" data-task-card data-task-status="{{ $statusFilter }}">
+                        <div class="flex items-start gap-3">
+                            <span class="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl {{ $isPriority ? 'bg-sky-600 text-white' : 'bg-sky-50 text-sky-800' }} text-sm font-extrabold">
+                                {{ $meta['order'] ?? $loop->iteration }}
+                            </span>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex flex-wrap items-center gap-2">
+                                    <h3 class="min-w-0 flex-1 break-all font-mono text-sm font-extrabold text-slate-950">{{ $task->pa_number }}</h3>
+                                    <x-mobile.status-badge :status="$task->current_status" />
+                                </div>
+                                @if ($isPriority)
+                                    <x-mobile.pill-label class="mt-2">Prioritas #1</x-mobile.pill-label>
+                                @endif
+                                <p class="mt-2 text-xs text-slate-500">ID Pelanggan <span class="break-all font-mono font-bold text-slate-700">{{ $task->customer_id ?? '-' }}</span></p>
+                            </div>
+                        </div>
+
+                        <div class="mt-4 rounded-2xl bg-slate-50 p-3.5">
+                            <p class="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-400">Alamat</p>
+                            <p class="mt-1 break-words text-sm leading-5 text-slate-700">{{ $task->address ?: 'Alamat belum tersedia' }}</p>
+                        </div>
+                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <span class="font-semibold text-slate-500">{{ $task->wilayah_display ?? '-' }}</span>
+                            <span class="font-bold text-sky-800">{{ $meta['distance'] ?? 'Jarak belum dihitung' }}</span>
+                        </div>
+
+                        <div class="mt-4 grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
+                            <x-mobile.btn-outline :href="route('petugas.tasks.show', $task)" class="px-2 text-xs">
+                                Detail Informasi
+                            </x-mobile.btn-outline>
+                            @can('start', $task)
+                                <form method="POST" action="{{ route('petugas.tasks.start', $task) }}">
+                                    @csrf
+                                    <x-mobile.btn-primary type="submit" class="w-full px-2 text-xs">
+                                        Mulai Pengerjaan <span aria-hidden="true">›</span>
+                                    </x-mobile.btn-primary>
+                                </form>
+                            @elseif ($task->current_status === 'ON_PROGRESS' || $task->current_status === 'CLOSE_ICRM')
+                                <x-mobile.btn-primary :href="route('petugas.tasks.show', $task) . '#close-icrm'" class="px-2 text-xs">
+                                    Perbarui Status <span aria-hidden="true">›</span>
+                                </x-mobile.btn-primary>
+                            @elseif ($task->current_status === 'REJECTED')
+                                <x-mobile.btn-primary :href="route('petugas.tasks.show', $task)" class="px-2 text-xs">
+                                    Mulai Ulang <span aria-hidden="true">›</span>
+                                </x-mobile.btn-primary>
+                            @else
+                                <span class="inline-flex min-h-11 items-center justify-center rounded-2xl bg-slate-50 px-2 text-center text-xs font-bold text-slate-500">
+                                    {{ $task->current_status === 'KENDALA' ? 'Lihat Kendala' : 'Status diperbarui' }}
+                                </span>
+                            @endcan
+                        </div>
+                    </article>
+                @empty
+                    <x-mobile.empty-state title="Belum ada PA yang ditugaskan hari ini." description="Tugas baru akan muncul setelah Admin melakukan assignment." />
+                @endforelse
             </div>
         </section>
-
-        <script>
-            document.getElementById('route-location-button')?.addEventListener('click', function () {
-                const button = this;
-                const status = document.getElementById('route-location-status');
-                if (!navigator.geolocation) {
-                    status.textContent = 'Perangkat ini tidak mendukung geolocation.';
-                    return;
-                }
-
-                button.disabled = true;
-                button.textContent = 'Mengambil lokasi...';
-                status.textContent = 'Meminta izin lokasi perangkat.';
-                navigator.geolocation.getCurrentPosition(function (position) {
-                    const url = new URL(window.location.href);
-                    url.searchParams.set('lat', position.coords.latitude);
-                    url.searchParams.set('lng', position.coords.longitude);
-                    url.searchParams.set('accuracy', position.coords.accuracy);
-                    window.location.href = url.toString();
-                }, function (error) {
-                    button.disabled = false;
-                    button.textContent = 'Coba lokasi lagi';
-                    status.textContent = error.code === error.PERMISSION_DENIED
-                        ? 'Izin lokasi ditolak. Rute tetap memakai koordinat kantor KP.'
-                        : 'Lokasi tidak berhasil diperoleh. Periksa GPS dan coba lagi.';
-                }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
-            });
-        </script>
-
-        {{-- Daftar tugas --}}
-        <div class="mt-4 space-y-3">
-            @forelse ($tasks as $task)
-                @php $meta = $routeData[$task->id] ?? null; @endphp
-                <a href="{{ $meta['detail_url'] ?? route('petugas.tasks.show', $task) }}" class="field-card app-card block p-4" data-reveal>
-                    <div class="flex items-start gap-3.5">
-                        <div class="flex h-12 w-12 flex-none items-center justify-center rounded-2xl bg-brand-50">
-                            <span class="text-lg font-extrabold leading-none text-brand-700">{{ $meta['order'] ?? '–' }}</span>
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <div class="flex items-start justify-between gap-2">
-                                <p class="truncate text-[15px] font-extrabold text-slate-900">{{ $task->pa_number }}</p>
-                                <x-badge-status :status="$task->current_status" />
-                            </div>
-                            <p class="mt-0.5 text-xs text-slate-500">ID Pelanggan <span class="font-semibold text-slate-600">{{ $task->customer_id ?? '-' }}</span></p>
-                        </div>
-                    </div>
-
-                    <div class="mt-3.5 flex items-start gap-2 text-sm text-slate-600">
-                        <x-dashboard-icon name="location" class="mt-0.5 h-4 w-4 flex-none text-slate-400" />
-                        <span class="line-clamp-2 leading-snug">{{ $task->address ?: 'Alamat belum tersedia' }}</span>
-                    </div>
-
-                    <div class="mt-3.5 flex items-center justify-between border-t border-slate-100 pt-3">
-                        <span class="text-xs font-semibold text-slate-500">{{ $task->region?->kabupaten_kota ?? '-' }}</span>
-                        <span class="flex items-center gap-1 text-xs font-bold text-brand-700">{{ $meta['distance'] ?? 'Jarak belum dihitung' }} <span aria-hidden="true">&rsaquo;</span></span>
-                    </div>
-                </a>
-            @empty
-                <div class="app-card px-5 py-12 text-center">
-                    <div class="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600"><x-dashboard-icon name="check" class="h-7 w-7" /></div>
-                    <h3 class="mt-4 font-bold text-slate-800">Belum ada tugas hari ini</h3>
-                    <p class="mt-1 text-sm text-slate-500">Tugas baru akan muncul setelah Admin melakukan assignment.</p>
-                </div>
-            @endforelse
-        </div>
     </div>
+
+    <script>
+        document.getElementById('route-location-button')?.addEventListener('click', function () {
+            const button = this;
+            const status = document.getElementById('route-location-status');
+            if (!navigator.geolocation) {
+                status.textContent = 'Perangkat ini tidak mendukung geolocation.';
+                return;
+            }
+
+            button.disabled = true;
+            button.textContent = 'Mengambil lokasi...';
+            status.textContent = 'Meminta izin lokasi perangkat.';
+            navigator.geolocation.getCurrentPosition(function (position) {
+                const url = new URL(window.location.href);
+                url.searchParams.set('lat', position.coords.latitude);
+                url.searchParams.set('lng', position.coords.longitude);
+                url.searchParams.set('accuracy', position.coords.accuracy);
+                window.location.href = url.toString();
+            }, function (error) {
+                button.disabled = false;
+                button.textContent = 'Coba lokasi lagi';
+                status.textContent = error.code === error.PERMISSION_DENIED
+                    ? 'Izin lokasi ditolak. Rute tetap memakai koordinat kantor KP.'
+                    : 'Lokasi tidak berhasil diperoleh. Periksa GPS dan coba lagi.';
+            }, { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 });
+        });
+    </script>
 @endsection

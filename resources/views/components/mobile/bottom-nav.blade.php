@@ -9,15 +9,17 @@
     ];
 @endphp
 
-<nav class="fixed bottom-0 left-1/2 w-full max-w-md -translate-x-1/2 border-t border-slate-100 bg-white/95 backdrop-blur">
-    <div class="flex w-full items-stretch">
+<nav aria-label="Navigasi utama" class="mobile-bottom-nav fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 px-4">
+    <div class="mx-auto mb-2 flex min-h-[68px] w-full items-center justify-around rounded-full bg-slate-950 px-2 shadow-[0_18px_40px_-18px_rgba(15,23,42,0.75)]">
         @foreach ($navItems as $item)
             <a
                 href="{{ route($item['route']) }}"
-                class="flex flex-1 items-center justify-center gap-1.5 py-3 text-[11px] font-medium
-                    {{ $active === $item['key'] ? 'text-sky-600' : 'text-slate-400' }}"
+                @if ($active === $item['key']) aria-current="page" @endif
+                class="flex min-w-[62px] flex-1 flex-col items-center justify-center gap-1 text-[10px] {{ $active === $item['key'] ? 'font-extrabold text-white' : 'font-semibold text-slate-400 hover:text-white' }}"
             >
-                <x-dashboard-icon :name="$item['icon']" class="h-4 w-4" />
+                <span class="flex h-9 w-9 items-center justify-center rounded-full {{ $active === $item['key'] ? 'bg-sky-600 text-white' : 'text-slate-400' }}">
+                    <x-dashboard-icon :name="$item['icon']" class="h-4 w-4" />
+                </span>
                 <span>{{ $item['label'] }}</span>
             </a>
         @endforeach
