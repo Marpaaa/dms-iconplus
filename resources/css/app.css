@@ -312,15 +312,25 @@ nav[role="navigation"] [aria-disabled="true"] span {
 }
 
 .mobile-bottom-nav {
-    padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+}
+
+.mobile-shell {
+    background: linear-gradient(180deg, #f3f7fb 0%, #ffffff 40rem, #ffffff 100%);
+    box-shadow: 0 0 48px rgb(15 23 42 / 0.06);
+}
+
+.mobile-main {
+    scroll-padding-bottom: 8rem;
+}
+
+.mobile-dropzone:focus-within {
+    outline: 3px solid rgb(2 132 199 / 0.28);
+    outline-offset: 3px;
 }
 
 @media (max-width: 640px) {
-    .app-main {
-        padding-bottom: 6.5rem;
-    }
-
     .field-card {
-        border-radius: 14px;
+        border-radius: 24px;
     }
 }

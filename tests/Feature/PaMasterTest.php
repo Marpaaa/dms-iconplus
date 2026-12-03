@@ -36,8 +36,10 @@ class PaMasterTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.pa.index', ['search' => 'PA-FILTER-001']))
+            ->get(route('admin.pa.index', ['search' => 'PA-FILTER-001', 'per_page' => 50]))
             ->assertOk()
+            ->assertViewHas('perPage', 50)
+            ->assertViewHas('paOrders', fn ($paOrders) => $paOrders->perPage() === 50)
             ->assertSee('PA-FILTER-001')
             ->assertDontSee('PA-OTHER-001');
 

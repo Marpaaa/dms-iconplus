@@ -5,24 +5,27 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\FatPoint;
 use App\Models\Region;
+use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 
 class FatPointController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('manageNetworkAssets');
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $fatPoints = FatPoint::query()
             ->with('region')
             ->orderBy('nama_fat')
-            ->paginate(20);
+            ->paginate($perPage)
+            ->withQueryString();
 
         $regions = Region::query()
             ->orderBy('kabupaten_kota')
             ->get();
 
-        return view('admin.fat-point.index', compact('fatPoints', 'regions'));
+        return view('admin.fat-point.index', compact('fatPoints', 'regions', 'perPage'));
     }
 
     public function store(Request $request)

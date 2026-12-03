@@ -28,6 +28,8 @@
             <button type="submit" class="inline-flex min-h-11 items-center rounded-lg bg-sky-700 px-4 text-sm font-semibold text-white hover:bg-sky-800">Cari</button>
         </form>
 
+        <x-pagination-size-form :per-page="$perPage" />
+
         <div class="overflow-hidden rounded-xl border border-slate-200 bg-white">
             <div class="overflow-x-auto">
                 <table class="w-full min-w-[1120px] text-left text-sm">

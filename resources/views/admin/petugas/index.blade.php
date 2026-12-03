@@ -18,6 +18,8 @@
 		<a href="{{ route('admin.petugas.create') }}" class="inline-flex items-center rounded-lg bg-sky-600 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-700">Tambah Petugas</a>
 	</div>
 
+	<x-pagination-size-form :per-page="$perPage" />
+
 	<div class="rounded-xl border border-slate-200 bg-white">
 		<div class="overflow-x-auto">
 			<table class="w-full text-left text-sm">

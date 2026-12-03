@@ -7,6 +7,7 @@ use App\Models\Officer;
 use App\Models\Role;
 use App\Models\User;
 use App\Services\AuditLogger;
+use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -17,6 +18,7 @@ class AccountManagementController extends Controller
     public function index(Request $request)
     {
         $search = trim((string) $request->query('search', ''));
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $officers = Officer::query()
             ->with(['region:id,kabupaten_kota', 'user:id,name,email,is_active,role_id'])
@@ -28,13 +30,13 @@ class AccountManagementController extends Controller
                 });
             })
             ->orderBy('name')
-            ->paginate(20)
+            ->paginate($perPage)
             ->withQueryString();
 
         $totalOfficers = Officer::count();
         $linkedAccounts = Officer::whereNotNull('user_id')->count();
 
-        return view('admin.accounts.index', compact('officers', 'search', 'totalOfficers', 'linkedAccounts'));
+        return view('admin.accounts.index', compact('officers', 'search', 'perPage', 'totalOfficers', 'linkedAccounts'));
     }
 
     public function store(Request $request, Officer $officer)

@@ -7,6 +7,7 @@ use App\Models\PaOrder;
 use App\Models\PaymentBatch;
 use App\Models\PaymentItem;
 use App\Services\AuditLogger;
+use App\Support\PaginationOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,6 +22,7 @@ class PaymentController extends Controller
     public function index(Request $request)
     {
         $filters = $this->dateFilters($request);
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 10);
         $paOrders = PaOrder::with(['region', 'currentOfficer.user', 'bastDocument'])
             ->where(function ($query) {
                 $query->whereNotNull('bast_document_id')
@@ -44,7 +46,7 @@ class PaymentController extends Controller
             ->when($filters['to_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('payment_date', '<=', $date))
             ->latest('payment_date')
             ->latest('id')
-            ->paginate(15)
+            ->paginate($perPage)
             ->withQueryString();
 
         $summaryQuery = PaymentItem::query()
@@ -68,7 +70,8 @@ class PaymentController extends Controller
             'batches',
             'filters',
             'summary',
-            'methodTotals'
+            'methodTotals',
+            'perPage'
         ));
     }
 

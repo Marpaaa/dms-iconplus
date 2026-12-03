@@ -107,7 +107,7 @@ class QcAndBastFlowTest extends TestCase
             ->get(route('admin.qc.index', ['q' => 'CUST-QC-001']))
             ->assertOk()
             ->assertSee('PA-QC-001')
-            ->assertSee('Buka QC');
+            ->assertSee('Mulai QC');
 
         $this->actingAs($admin)
             ->get(route('admin.qc.show', $paOrder))

@@ -15,6 +15,8 @@ class KantorPerwakilan extends Model
     protected $fillable = [
         'nama',
         'kode',
+        'pic_nama',
+        'pic_unit',
         'alamat',
         'latitude',
         'longitude',

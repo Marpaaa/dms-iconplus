@@ -4,21 +4,24 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\KantorPerwakilan;
+use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 
 class KantorPerwakilanController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
         $this->authorize('manageRegions');
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $kantorPerwakilan = KantorPerwakilan::query()
             ->withCount(['regions', 'officers'])
             ->orderBy('nama')
-            ->paginate(20);
+            ->paginate($perPage)
+            ->withQueryString();
 
-        return view('admin.kantor-perwakilan.index', compact('kantorPerwakilan'));
+        return view('admin.kantor-perwakilan.index', compact('kantorPerwakilan', 'perPage'));
     }
 
     public function store(Request $request)

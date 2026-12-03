@@ -10,6 +10,7 @@ use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\Region;
 use App\Services\AuditLogger;
+use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\UploadedFile;
@@ -22,6 +23,7 @@ class PaOrderController extends Controller
     public function index(Request $request)
     {
         $this->authorize('viewAny', PaOrder::class);
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $query = PaOrder::with(['region', 'currentOfficer'])
             ->when($request->filled('search'), function ($query) use ($request) {
@@ -53,7 +55,8 @@ class PaOrderController extends Controller
             ->orderBy('pa_number');
 
         return view('admin.pa.index', [
-            'paOrders' => $query->paginate(25)->withQueryString(),
+            'paOrders' => $query->paginate($perPage)->withQueryString(),
+            'perPage' => $perPage,
             'wilayahOptions' => collect()
                 ->merge(PaOrder::query()->whereNotNull('wilayah')->distinct()->pluck('wilayah'))
                 ->merge(Region::query()->distinct()->pluck('kabupaten_kota'))
@@ -320,14 +323,14 @@ class PaOrderController extends Controller
 
         PaOrder::create([
             'pa_number' => trim($data['pa_number']),
-            'customer_id' => $data['customer_id'] ? trim($data['customer_id']) : null,
-            'customer_name' => $data['customer_id'] ? trim($data['customer_id']) : trim($data['pa_number']),
-            'contact_phone' => $data['contact_phone'] ? trim($data['contact_phone']) : null,
-            'address' => $data['address'] ? trim($data['address']) : null,
-            'notes' => $data['notes'] ? trim($data['notes']) : null,
-            'wilayah' => $data['wilayah'] ? trim($data['wilayah']) : null,
-            'kecamatan' => $data['kecamatan'] ? trim($data['kecamatan']) : null,
-            'kelurahan' => $data['kelurahan'] ? trim($data['kelurahan']) : null,
+            'customer_id' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : null,
+            'customer_name' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : trim($data['pa_number']),
+            'contact_phone' => filled($data['contact_phone'] ?? null) ? trim($data['contact_phone']) : null,
+            'address' => filled($data['address'] ?? null) ? trim($data['address']) : null,
+            'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
+            'wilayah' => filled($data['wilayah'] ?? null) ? trim($data['wilayah']) : null,
+            'kecamatan' => filled($data['kecamatan'] ?? null) ? trim($data['kecamatan']) : null,
+            'kelurahan' => filled($data['kelurahan'] ?? null) ? trim($data['kelurahan']) : null,
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'],
             'pa_date' => $data['pa_date'],
             'current_status' => PaOrder::STATUS_UNASSIGNED,

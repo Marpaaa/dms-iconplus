@@ -3,7 +3,7 @@
 @php
     $active = 'qc';
     $title = 'QC PA';
-    $subtitle = 'Cari PA berdasarkan ID pelanggan, lalu review satu per satu';
+    $subtitle = 'Periksa PA berdasarkan kesiapan QC, kendala, dan hasil pemeriksaan';
 @endphp
 
 @section('title', 'QC PA')
@@ -13,61 +13,94 @@
         <div>
             <span class="page-kicker">Quality Control</span>
             <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">QC PA</h2>
-            <p class="mt-1 text-sm text-slate-500">Cari PA berdasarkan ID pelanggan atau No PA, lalu buka halaman QC-nya.</p>
-        </div>
-        <div class="page-panel px-4 py-3">
-            <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Menunggu QC</p>
-            <p class="mt-1 text-2xl font-extrabold text-amber-600">{{ $pendingQcCount }} PA</p>
+            <p class="mt-1 text-sm text-slate-500">Pilih PA untuk membuka detail dan memuat bukti foto sebelum melakukan pemeriksaan.</p>
         </div>
     </div>
 
-    <form method="GET" action="{{ route('admin.qc.index') }}" class="page-panel mb-5 flex flex-col gap-3 p-4 sm:flex-row">
+    <div class="mb-5 grid gap-3 sm:grid-cols-3">
+        @foreach($categories as $key => $label)
+            <a href="{{ route('admin.qc.index', ['filter' => $key, 'q' => $search ?: null, 'per_page' => $perPage]) }}"
+                @class([
+                    'page-panel flex items-center justify-between gap-3 border p-4 transition hover:border-sky-300',
+                    'border-sky-300 bg-sky-50 ring-1 ring-sky-100' => $filter === $key,
+                    'border-transparent' => $filter !== $key,
+                ])>
+                <span class="text-sm font-bold {{ $filter === $key ? 'text-sky-800' : 'text-slate-700' }}">{{ $label }}</span>
+                <span class="rounded-full px-3 py-1 text-xs font-bold {{ $filter === $key ? 'bg-sky-600 text-white' : 'bg-slate-100 text-slate-600' }}">{{ $categoryCounts[$key] }}</span>
+            </a>
+        @endforeach
+    </div>
+
+    <form method="GET" action="{{ route('admin.qc.index') }}" class="page-panel mb-5 flex flex-col gap-3 p-4 lg:flex-row">
+        <input type="hidden" name="filter" value="{{ $filter }}">
         <input name="q" value="{{ $search }}" placeholder="Cari ID pelanggan, No PA, atau nama pelanggan..." class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white">
-        <button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Cari PA</button>
+        <div class="flex flex-col gap-3 sm:flex-row">
+            <label class="flex items-center gap-2 text-sm text-slate-600">
+                Tampilkan
+                <select name="per_page" class="rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
+                    @foreach(\App\Support\PaginationOptions::PAGE_SIZES as $option)
+                        <option value="{{ $option }}" @selected($perPage === $option)>{{ $option }}</option>
+                    @endforeach
+                </select>
+                per halaman
+            </label>
+            <button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Cari PA</button>
+        </div>
     </form>
 
-    @if ($search !== '')
-        <div class="page-panel overflow-x-auto">
-            <div class="min-w-[800px]">
-                <table class="w-full text-left text-sm">
-                    <thead class="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
-                        <tr>
-                            <th class="px-5 py-3 font-medium">No PA</th>
-                            <th class="px-5 py-3 font-medium">ID Pelanggan</th>
-                            <th class="px-5 py-3 font-medium">Nama Pelanggan</th>
-                            <th class="px-5 py-3 font-medium">Wilayah</th>
-                            <th class="px-5 py-3 font-medium">Status QC</th>
-                            <th class="px-5 py-3 font-medium text-right">Aksi</th>
+    <div class="page-panel overflow-x-auto">
+        <div class="min-w-[900px]">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
+                    <tr>
+                        <th class="px-5 py-3 font-medium">No PA</th>
+                        <th class="px-5 py-3 font-medium">ID Pelanggan</th>
+                        <th class="px-5 py-3 font-medium">Nama Pelanggan</th>
+                        <th class="px-5 py-3 font-medium">Wilayah</th>
+                        <th class="px-5 py-3 font-medium">Status PA</th>
+                        <th class="px-5 py-3 font-medium">Status QC</th>
+                        <th class="px-5 py-3 font-medium text-right">Aksi</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($results as $paOrder)
+                        <tr class="hover:bg-slate-50/70">
+                            <td class="px-5 py-4 font-semibold text-slate-800">{{ $paOrder->pa_number }}</td>
+                            <td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
+                            <td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_name ?? '-' }}</td>
+                            <td class="px-5 py-4 text-slate-500">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</td>
+                            <td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status }}</td>
+                            <td class="px-5 py-4">
+                                @if($paOrder->qc_status === 'PASSED' || $paOrder->current_status === 'PASSED')
+                                    <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">PASSED</span>
+                                @elseif($paOrder->qc_status === 'REJECTED' || $paOrder->current_status === 'REJECTED')
+                                    <span class="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">REJECTED</span>
+                                @elseif($paOrder->qc_status === 'PENDING')
+                                    <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">PENDING</span>
+                                @elseif($filter === 'kendala')
+                                    <span class="rounded-full bg-orange-100 px-2.5 py-1 text-[11px] font-semibold text-orange-700 ring-1 ring-orange-200">KENDALA</span>
+                                @else
+                                    <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">BELUM QC</span>
+                                @endif
+                            </td>
+                            <td class="px-5 py-4 text-right">
+                                <a href="{{ route('admin.qc.show', $paOrder) }}" class="inline-flex items-center rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700">
+                                    {{ $filter === 'ready' ? 'Mulai QC' : ($filter === 'reviewed' ? 'Lihat QC' : 'Buka PA') }}
+                                </a>
+                            </td>
                         </tr>
-                    </thead>
-                    <tbody class="divide-y divide-slate-100">
-                        @forelse($results as $paOrder)
-                            <tr class="hover:bg-slate-50/70">
-                                <td class="px-5 py-4 font-semibold text-slate-800">{{ $paOrder->pa_number }}</td>
-                                <td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
-                                <td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_name ?? '-' }}</td>
-                                <td class="px-5 py-4 text-slate-500">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</td>
-                                <td class="px-5 py-4">
-                                    @if($paOrder->qc_status === 'PASSED')
-                                        <span class="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-semibold text-emerald-700 ring-1 ring-emerald-200">PASSED</span>
-                                    @elseif($paOrder->qc_status === 'REJECTED')
-                                        <span class="rounded-full bg-red-100 px-2.5 py-1 text-[11px] font-semibold text-red-700 ring-1 ring-red-200">REJECTED</span>
-                                    @else
-                                        <span class="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-semibold text-amber-700 ring-1 ring-amber-200">PENDING</span>
-                                    @endif
-                                </td>
-                                <td class="px-5 py-4 text-right">
-                                    <a href="{{ route('admin.qc.show', $paOrder) }}" class="inline-flex items-center rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700">Buka QC</a>
-                                </td>
-                            </tr>
-                        @empty
-                            <tr>
-                                <td colspan="6" class="px-5 py-10 text-center text-sm text-slate-400">Tidak ada PA yang cocok dengan "{{ $search }}".</td>
-                            </tr>
-                        @endforelse
-                    </tbody>
-                </table>
-            </div>
+                    @empty
+                        <tr>
+                            <td colspan="7" class="px-5 py-10 text-center text-sm text-slate-400">
+                                Tidak ada PA pada kategori {{ strtolower($categories[$filter]) }}{{ $search !== '' ? ' yang cocok dengan "' . $search . '"' : '' }}.
+                            </td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
         </div>
-    @endif
+        @if($results->hasPages())
+            <div class="border-t border-slate-100 px-5 py-3">{{ $results->links() }}</div>
+        @endif
+    </div>
 @endsection

@@ -13,6 +13,7 @@ use App\Models\KendalaReason;
 use App\Models\PaOrder;
 use App\Models\Splitter;
 use App\Services\AuditLogger;
+use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 
@@ -47,7 +48,6 @@ class TaskController extends Controller
                 'locationAccuracy' => null,
                 'workRouteUrl' => null,
                 'routeStopCount' => 0,
-                'officer' => null,
             ])->with('warning', 'Akun kamu belum terhubung ke data petugas manapun. Hubungi Admin.');
         }
 
@@ -69,7 +69,7 @@ class TaskController extends Controller
         // geolocation halaman) kalau ada; kalau tidak, fallback ke
         // koordinat kantor KP petugas itu; kalau KP juga tidak punya
         // koordinat, urutan tetap seperti semula.
-        $officer = Officer::with(['kantorPerwakilan', 'region'])->find($officerId);
+        $officer = Officer::with('kantorPerwakilan')->find($officerId);
         $originLat = $this->normalizeCoordinate($request->query('lat'), -90, 90);
         $originLng = $this->normalizeCoordinate($request->query('lng'), -180, 180);
         $routeOrigin = null;
@@ -129,7 +129,6 @@ class TaskController extends Controller
             'routeOrigin' => $routeOrigin,
             'routeOriginName' => $routeOriginName,
             'locationAccuracy' => $this->normalizeCoordinate($request->query('accuracy'), 0, 100000),
-            'officer' => $officer,
         ]);
     }
 
@@ -234,9 +233,15 @@ class TaskController extends Controller
         $coordinates = $this->taskCoordinates($task);
 
         if ($coordinates === null) {
-            $query = urlencode(trim((string) ($task->address ?: $task->customer_name ?: $task->pa_number ?: 'lokasi PA')));
+            $destination = trim((string) ($task->address ?: $task->customer_name ?: $task->pa_number ?: 'lokasi PA'));
 
-            return 'https://www.google.com/maps/search/?api=1&query=' . $query;
+            if ($originLat !== null && $originLng !== null) {
+                return 'https://www.google.com/maps/dir/?api=1&origin=' . $originLat . ',' . $originLng
+                    . '&destination=' . urlencode($destination)
+                    . '&travelmode=driving';
+            }
+
+            return 'https://www.google.com/maps/search/?api=1&query=' . urlencode($destination);
         }
 
         if ($originLat !== null && $originLng !== null) {
@@ -785,12 +790,14 @@ class TaskController extends Controller
     public function history(Request $request)
     {
         $this->authorize('viewAny', PaOrder::class);
+        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $officerId = $request->user()->officer?->id;
 
         if (! $officerId) {
             return view('petugas.riwayat.index', [
                 'history' => collect(),
+                'perPage' => $perPage,
             ])->with('warning', 'Akun kamu belum terhubung ke data petugas manapun. Hubungi Admin.');
         }
 
@@ -805,9 +812,10 @@ class TaskController extends Controller
                 PaOrder::BLUEPRINT_STATUS_PAID,
             ])
             ->orderByDesc('completed_at')
-            ->paginate(20);
+            ->paginate($perPage)
+            ->withQueryString();
 
-        return view('petugas.riwayat.index', compact('history'));
+        return view('petugas.riwayat.index', compact('history', 'perPage'));
     }
 
     public function profile(Request $request)

@@ -51,6 +51,8 @@
 			</div>
 		</div>
 
+		<x-pagination-size-form :per-page="$perPage" />
+
 		<div class="page-panel overflow-hidden">
 			<div>
 				<table class="w-full text-left text-sm">

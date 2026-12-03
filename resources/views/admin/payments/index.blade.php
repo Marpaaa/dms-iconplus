@@ -25,6 +25,8 @@
         <a href="{{ route('admin.payments.index') }}" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Reset</a>
     </form>
 
+    <x-pagination-size-form :per-page="$perPage" />
+
     <div class="grid gap-3 sm:grid-cols-3">
         <div class="page-panel p-4"><div class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Total transaksi</div><div class="mt-2 text-2xl font-extrabold text-slate-900">{{ number_format((int) ($summary?->item_count ?? 0)) }}</div></div>
         <div class="page-panel p-4"><div class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Total nominal</div><div class="mt-2 text-2xl font-extrabold text-emerald-700">Rp {{ number_format((float) ($summary?->total_amount ?? 0), 2, ',', '.') }}</div></div>
