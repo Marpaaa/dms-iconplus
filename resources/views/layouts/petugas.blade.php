@@ -11,8 +11,8 @@
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body class="min-h-screen bg-[#F3F7FB] font-sans text-slate-800 antialiased">
-    <div class="mobile-shell mx-auto flex min-h-screen w-full max-w-[480px] flex-col">
-        <header class="sticky top-0 z-30 border-b border-slate-100/80 bg-white/90 px-4 py-2.5 backdrop-blur-xl">
+    <div class="mobile-shell mx-auto flex min-h-screen w-full max-w-md flex-col">
+        <header class="sticky top-0 z-30 border-b border-slate-100 bg-white px-4 py-2.5">
             <div class="flex min-h-12 items-center justify-between">
                 <a href="{{ route('petugas.tasks.index') }}" class="inline-flex h-11 w-[135px] items-center rounded-xl bg-white px-2" aria-label="Kembali ke Tugas">
                     <img src="{{ asset('image/pln_iconplus.png') }}" alt="PLN ICON PLUS" class="max-h-10 max-w-full object-contain">

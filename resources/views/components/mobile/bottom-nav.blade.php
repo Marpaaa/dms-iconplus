@@ -9,8 +9,8 @@
     ];
 @endphp
 
-<nav aria-label="Navigasi utama" class="mobile-bottom-nav fixed bottom-0 left-1/2 z-40 w-full max-w-[480px] -translate-x-1/2 px-4">
-    <div class="mx-auto mb-2 flex min-h-[68px] w-full items-center justify-around rounded-full bg-slate-950 px-2 shadow-[0_18px_40px_-18px_rgba(15,23,42,0.75)]">
+<nav aria-label="Navigasi utama" class="mobile-bottom-nav fixed bottom-0 left-1/2 z-40 w-full max-w-md -translate-x-1/2 px-4">
+    <div class="mx-auto mb-2 flex min-h-[68px] w-full items-center justify-around rounded-full bg-slate-900 px-2 shadow-[0_18px_40px_-18px_rgba(15,23,42,0.75)]">
         @foreach ($navItems as $item)
             <a
                 href="{{ route($item['route']) }}"

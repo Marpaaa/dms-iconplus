@@ -90,9 +90,6 @@
                     <p class="mt-1 break-words text-sm leading-5 text-slate-600">{{ $nextAddress ?: 'Alamat belum tersedia' }}</p>
                     <p class="mt-2 text-xs font-bold text-sky-800">
                         {{ $nextRouteMeta['distance'] ?? 'Jarak belum dihitung' }}
-                        @if ($routeOrigin === 'kp') dari kantor {{ $routeOriginName ?? 'KP' }}
-                        @elseif ($routeOrigin === 'lokasi') dari lokasi petugas
-                        @endif
                     </p>
                 </div>
             @else
@@ -139,7 +136,7 @@
             <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filter tugas">
                 @foreach ($taskFilters as $filterKey => [$filterLabel, $filterCount])
                     <button type="button" data-task-filter="{{ $filterKey }}" aria-pressed="{{ $filterKey === 'all' ? 'true' : 'false' }}"
-                        class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold {{ $filterKey === 'all' ? 'bg-slate-950 text-white' : 'bg-white text-slate-600' }}">
+                        class="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-xs font-extrabold {{ $filterKey === 'all' ? 'bg-slate-900 text-white' : 'bg-white text-slate-600' }}">
                         {{ $filterLabel }} <span class="opacity-70">{{ $filterCount }}</span>
                     </button>
                 @endforeach
