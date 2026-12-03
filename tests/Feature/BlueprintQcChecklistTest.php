@@ -215,44 +215,6 @@ class BlueprintQcChecklistTest extends TestCase
         ]);
     }
 
-    public function test_admin_can_approve_done_pa_after_qc_checks_pass(): void
-    {
-        $admin = User::factory()->create([
-            'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
-            'is_active' => true,
-        ]);
-        $paOrder = PaOrder::factory()->create([
-            'pa_number' => 'PA-QC-DONE-APPROVAL',
-            'current_status' => PaOrder::STATUS_DONE,
-            'qc_status' => PaOrder::QC_STATUS_PENDING,
-            'kwh_status' => 'ADA',
-            'sn_ont_readable' => true,
-        ]);
-
-        foreach (array_keys(PaOrder::requiredEvidenceLabels()) as $type) {
-            Evidence::create([
-                'pa_id' => $paOrder->id,
-                'type' => $type,
-                'file_path' => "evidence/{$paOrder->pa_number}/{$type}.svg",
-                'uploaded_by' => $admin->id,
-            ]);
-        }
-
-        $this->actingAs($admin)
-            ->post(route('admin.qc.review', $paOrder), [
-                'decision' => 'approve',
-                'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
-            ])
-            ->assertRedirect(route('admin.qc.show', $paOrder))
-            ->assertSessionHas('success', 'PA telah lolos QC.');
-
-        $this->assertDatabaseHas('pa_orders', [
-            'id' => $paOrder->id,
-            'current_status' => PaOrder::QC_STATUS_PASSED,
-            'qc_status' => PaOrder::QC_STATUS_PASSED,
-        ]);
-    }
-
     public function test_qc_index_searches_by_customer_id_and_show_renders_detail(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
@@ -278,7 +240,7 @@ class BlueprintQcChecklistTest extends TestCase
             ->get(route('admin.qc.index', ['q' => 'CUST-SEARCH-001']))
             ->assertOk()
             ->assertSee('PA-QC-SEARCH-001')
-            ->assertSee('Mulai QC')
+            ->assertSee('Buka QC')
             ->assertDontSee('QC massal');
 
         $checks = array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true);
@@ -307,114 +269,6 @@ class BlueprintQcChecklistTest extends TestCase
         ]);
         $this->assertTrue($paOrder->fresh()->qc_checklist['sn_ont']);
     }
-
-    public function test_qc_index_separates_ready_kendala_and_reviewed_pa_without_loading_evidence(): void
-    {
-        $admin = User::factory()->create([
-            'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
-            'is_active' => true,
-        ]);
-        $ready = PaOrder::factory()->create([
-            'pa_number' => 'PA-QC-LIST-READY',
-            'current_status' => PaOrder::STATUS_DONE,
-            'qc_status' => null,
-        ]);
-        Evidence::create([
-            'pa_id' => $ready->id,
-            'type' => 'k3_awal',
-            'file_path' => "evidence/{$ready->pa_number}/k3_awal.jpg",
-            'uploaded_by' => $admin->id,
-        ]);
-        $kendala = PaOrder::factory()->create([
-            'pa_number' => 'PA-QC-LIST-KENDALA',
-            'current_status' => PaOrder::STATUS_KENDALA,
-            'qc_status' => null,
-        ]);
-        $passed = PaOrder::factory()->create([
-            'pa_number' => 'PA-QC-LIST-PASSED',
-            'current_status' => PaOrder::QC_STATUS_PASSED,
-            'qc_status' => PaOrder::QC_STATUS_PASSED,
-        ]);
-        $rejected = PaOrder::factory()->create([
-            'pa_number' => 'PA-QC-LIST-REJECTED',
-            'current_status' => PaOrder::QC_STATUS_REJECTED,
-            'qc_status' => PaOrder::QC_STATUS_REJECTED,
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('admin.qc.index'))
-            ->assertOk()
-            ->assertSee('Siap QC')
-            ->assertSee('PA-QC-LIST-READY')
-            ->assertDontSee('PA-QC-LIST-KENDALA')
-            ->assertDontSee('PA-QC-LIST-PASSED')
-            ->assertDontSee('PA-QC-LIST-REJECTED')
-            ->assertDontSee('<img')
-            ->assertViewHas('results', function ($results) use ($ready) {
-                return $results->total() === 1
-                    && ! $results->first()->relationLoaded('evidences');
-            });
-
-        $this->actingAs($admin)
-            ->get(route('admin.qc.index', ['filter' => 'kendala']))
-            ->assertOk()
-            ->assertSee('PA-QC-LIST-KENDALA')
-            ->assertDontSee('PA-QC-LIST-READY');
-
-        $this->actingAs($admin)
-            ->get(route('admin.qc.index', ['filter' => 'reviewed']))
-            ->assertOk()
-            ->assertSee('PA-QC-LIST-PASSED')
-            ->assertSee('PA-QC-LIST-REJECTED');
-    }
-
-    public function test_qc_index_paginates_with_allowed_page_sizes_and_keeps_filters(): void
-    {
-        $admin = User::factory()->create([
-            'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
-            'is_active' => true,
-        ]);
-        PaOrder::factory()->count(11)->create([
-            'current_status' => PaOrder::STATUS_DONE,
-            'qc_status' => null,
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('admin.qc.index', ['filter' => 'ready', 'per_page' => 10]))
-            ->assertOk()
-            ->assertViewHas('results', function ($results) {
-                return $results->perPage() === 10
-                    && $results->total() === 11
-                    && $results->count() === 10
-                    && str_contains($results->nextPageUrl(), 'per_page=10');
-            });
-
-        $this->actingAs($admin)
-            ->get(route('admin.qc.index', ['filter' => 'ready', 'per_page' => 25]))
-            ->assertOk()
-            ->assertViewHas('results', function ($results) {
-                return $results->perPage() === 25
-                    && $results->total() === 11
-                    && $results->count() === 11;
-            });
-
-        $this->actingAs($admin)
-            ->get(route('admin.qc.index', ['filter' => 'ready', 'per_page' => 50]))
-            ->assertViewHas('results', function ($results) {
-                return $results->perPage() === 50
-                    && $results->total() === 11
-                    && $results->count() === 11;
-            });
-
-        $this->actingAs($admin)
-            ->get(route('admin.qc.index', ['filter' => 'ready', 'per_page' => 100]))
-            ->assertViewHas('results', function ($results) {
-                return $results->perPage() === 100
-                    && $results->total() === 11
-                    && $results->count() === 11;
-            });
-    }
-
     public function test_qc_index_shows_search_form_without_bulk_list(): void
     {
         $adminRole = Role::firstOrCreate(['name' => 'admin']);
@@ -435,8 +289,7 @@ class BlueprintQcChecklistTest extends TestCase
             ->get(route('admin.qc.index'))
             ->assertOk()
             ->assertSee('Cari ID pelanggan')
-            ->assertSee('Siap QC')
-            ->assertSee('PA-')
+            ->assertSee('Menunggu QC')
             ->assertDontSee('QC massal')
             ->assertDontSee('pa_ids[]');
     }

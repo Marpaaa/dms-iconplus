@@ -42,23 +42,7 @@ class BlueprintLifecycleStatusTest extends TestCase
         $this->assertFalse(PaOrder::canTransitionFromTo(PaOrder::STATUS_UNASSIGNED, PaOrder::STATUS_DONE));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::STATUS_ON_PROGRESS, PaOrder::BLUEPRINT_STATUS_PENDING_QC));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::STATUS_DONE, 'PENDING_QC'));
-        $this->assertFalse(PaOrder::canTransitionFromTo(PaOrder::STATUS_DONE, PaOrder::QC_STATUS_PASSED));
-        $this->assertTrue(PaOrder::canTransitionFromTo(
-            PaOrder::STATUS_DONE,
-            PaOrder::QC_STATUS_PASSED,
-            PaOrder::QC_STATUS_PASSED
-        ));
-        $this->assertTrue(PaOrder::canTransitionFromTo(
-            PaOrder::STATUS_DONE,
-            PaOrder::QC_STATUS_REJECTED,
-            PaOrder::QC_STATUS_REJECTED
-        ));
-        $this->assertFalse(PaOrder::canTransitionFromTo(PaOrder::STATUS_DONE, PaOrder::BLUEPRINT_STATUS_BAST_ISSUED));
-        $this->assertTrue(PaOrder::canTransitionFromTo(
-            PaOrder::STATUS_DONE,
-            PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
-            PaOrder::QC_STATUS_PASSED
-        ));
+        $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::STATUS_DONE, PaOrder::QC_STATUS_PASSED));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::BLUEPRINT_STATUS_PENDING_QC, PaOrder::QC_STATUS_PASSED));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::BLUEPRINT_STATUS_PENDING_QC, PaOrder::QC_STATUS_REJECTED));
         $this->assertTrue(PaOrder::canTransitionFromTo(PaOrder::QC_STATUS_PASSED, PaOrder::BLUEPRINT_STATUS_BAST_ISSUED));
@@ -81,52 +65,5 @@ class BlueprintLifecycleStatusTest extends TestCase
         $paOrder->correctStatus(['current_status' => PaOrder::STATUS_DONE]);
 
         $this->assertSame(PaOrder::STATUS_DONE, $paOrder->fresh()->current_status);
-    }
-
-    public function test_done_pa_can_be_issued_as_bast_only_after_qc_passes(): void
-    {
-        $paOrder = PaOrder::factory()->create([
-            'current_status' => PaOrder::STATUS_DONE,
-            'qc_status' => PaOrder::QC_STATUS_PENDING,
-        ]);
-
-        try {
-            $paOrder->update([
-                'qc_status' => PaOrder::QC_STATUS_PASSED,
-                'current_status' => PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
-            ]);
-            $this->fail('Expected BAST issuance without passed QC to be rejected.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('current_status', $exception->errors());
-        }
-
-        $paOrder->refresh();
-        $paOrder->update(['qc_status' => PaOrder::QC_STATUS_PASSED]);
-        $paOrder->update(['current_status' => PaOrder::BLUEPRINT_STATUS_BAST_ISSUED]);
-
-        $this->assertSame(PaOrder::BLUEPRINT_STATUS_BAST_ISSUED, $paOrder->fresh()->current_status);
-    }
-
-    public function test_done_pa_can_move_to_passed_only_with_a_passed_qc_result(): void
-    {
-        $paOrder = PaOrder::factory()->create([
-            'current_status' => PaOrder::STATUS_DONE,
-            'qc_status' => PaOrder::QC_STATUS_PENDING,
-        ]);
-
-        try {
-            $paOrder->update(['current_status' => PaOrder::QC_STATUS_PASSED]);
-            $this->fail('Expected PA approval without a passed QC result to be rejected.');
-        } catch (ValidationException $exception) {
-            $this->assertArrayHasKey('current_status', $exception->errors());
-        }
-
-        $paOrder->refresh();
-        $paOrder->update([
-            'qc_status' => PaOrder::QC_STATUS_PASSED,
-            'current_status' => PaOrder::QC_STATUS_PASSED,
-        ]);
-
-        $this->assertSame(PaOrder::QC_STATUS_PASSED, $paOrder->fresh()->current_status);
     }
 }

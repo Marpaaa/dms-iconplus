@@ -1,6 +1,3 @@
-@php
-    \Carbon\Carbon::setLocale('id');
-@endphp
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -10,51 +7,40 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-screen bg-[#F3F7FB] font-sans text-slate-800 antialiased">
-    <div class="mobile-shell mx-auto flex min-h-screen w-full max-w-[480px] flex-col">
-        <header class="sticky top-0 z-30 border-b border-slate-100/80 bg-white/90 px-4 py-2.5 backdrop-blur-xl">
-            <div class="flex min-h-12 items-center justify-between">
-                <a href="{{ route('petugas.tasks.index') }}" class="inline-flex h-11 w-[135px] items-center rounded-xl bg-white px-2" aria-label="Kembali ke Tugas">
-                    <img src="{{ asset('image/pln_iconplus.png') }}" alt="PLN ICON PLUS" class="max-h-10 max-w-full object-contain">
-                </a>
-                <div class="flex items-center gap-2">
-                    <button type="button" aria-label="Notifikasi" title="Notifikasi" class="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-100 bg-white text-slate-600 shadow-sm">
-                        <x-dashboard-icon name="bell" class="h-5 w-5" />
-                    </button>
-                    <form method="POST" action="{{ route('logout') }}">
-                        @csrf
-                        <button type="submit" aria-label="Keluar" title="Keluar" class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm hover:bg-slate-800">
-                            <x-dashboard-icon name="logout" class="h-5 w-5" />
-                        </button>
-                    </form>
-                </div>
+<body class="min-h-screen bg-slate-50 font-sans text-slate-800 antialiased">
+    <div class="mx-auto flex min-h-screen max-w-md flex-col bg-white shadow-sm">
+        <header class="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+            <div class="inline-flex h-10 w-[135px] items-center justify-center rounded-lg bg-white px-2">
+                <img src="{{ asset('image/pln_iconplus.png') }}" alt="PLN ICON PLUS" class="max-h-10 max-w-full object-contain">
             </div>
+            <form method="POST" action="{{ route('logout') }}">
+                @csrf
+                <button type="submit" class="rounded-lg p-1.5 text-slate-400 hover:bg-slate-50 hover:text-red-500" title="Keluar">
+                    <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                    </svg>
+                </button>
+            </form>
         </header>
 
-        <main class="mobile-main flex-1 px-4 pb-32 pt-5">
-            <div class="mx-auto w-full max-w-[440px] space-y-4">
-                @if (session('status'))
-                    <x-mobile.toast type="success">{{ session('status') }}</x-mobile.toast>
-                @endif
-                @if (session('warning'))
-                    <x-mobile.toast type="warning">{{ session('warning') }}</x-mobile.toast>
-                @endif
-                @if (session('error'))
-                    <x-mobile.toast type="error">{{ session('error') }}</x-mobile.toast>
-                @endif
+        <main class="flex-1 overflow-y-auto pb-20">
+            @if (session('status'))
+                <div class="m-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+                    {{ session('status') }}
+                </div>
+            @endif
 
-                @if ($errors->any())
-                    <x-mobile.toast type="error" role="alert">
-                        <ul class="list-inside list-disc space-y-0.5">
-                            @foreach ($errors->all() as $error)
-                                <li>{{ $error }}</li>
-                            @endforeach
-                        </ul>
-                    </x-mobile.toast>
-                @endif
+            @if ($errors->any())
+                <div class="m-4 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+                    <ul class="list-inside list-disc space-y-0.5">
+                        @foreach ($errors->all() as $error)
+                            <li>{{ $error }}</li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
 
-                @yield('content')
-            </div>
+            @yield('content')
         </main>
 
         <x-mobile.bottom-nav :active="$active ?? null" />

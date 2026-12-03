@@ -6,7 +6,6 @@ use App\Http\Controllers\Controller;
 use App\Models\PaOrder;
 use App\Models\Region;
 use App\Models\SlaSetting;
-use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Response;
@@ -41,7 +40,7 @@ class AgingReportController extends Controller
             ])
             ->values();
 
-        $perPage = PaginationOptions::resolve($request->query('per_page'), 10);
+        $perPage = min((int) ($request->input('per_page', 15) ?: 15), 50);
         $page = max((int) $request->input('page', 1), 1);
         $pagedRows = new LengthAwarePaginator(
             $rows->forPage($page, $perPage),
@@ -57,7 +56,6 @@ class AgingReportController extends Controller
             'rows' => $pagedRows,
             'sla' => $sla,
             'regions' => $regions,
-            'perPage' => $perPage,
         ]);
     }
 

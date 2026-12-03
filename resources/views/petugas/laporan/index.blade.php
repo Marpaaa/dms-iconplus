@@ -2,63 +2,96 @@
 
 @php
     $active = 'report';
-    $title = 'Laporan Kepatuhan Harian';
+    $title = 'Laporan Kepatuhan';
     $subtitle = 'Ringkasan harian petugas';
 @endphp
 
 @section('title', 'Laporan Kepatuhan Harian')
 
 @section('content')
-    <div class="space-y-4" data-reveal>
-        <section class="overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 to-slate-800 p-5 text-white shadow-[0_18px_40px_-24px_rgba(15,23,42,0.65)]">
-            <x-mobile.pill-label tone="white">Operasional Harian</x-mobile.pill-label>
-            <h1 class="mt-3 text-2xl font-extrabold tracking-tight">Laporan Kepatuhan Harian</h1>
+    <div class="mx-auto w-full max-w-[440px] space-y-4 p-4 lg:mx-0 lg:max-w-none" data-reveal>
+        <section class="rounded-[24px] bg-slate-900 p-5 text-white shadow-lg shadow-slate-200">
+            <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-300">Operasional harian</p>
+            <h2 class="mt-2 text-2xl font-extrabold tracking-tight">Laporan Kepatuhan Harian</h2>
             <p class="mt-1 text-sm text-slate-300">{{ now()->translatedFormat('l, d F Y') }}</p>
         </section>
 
         <div class="grid grid-cols-2 gap-3">
-            <x-mobile.stat-box label="Total PA" :value="$summary['total_tasks']" />
-            <x-mobile.stat-box label="Tingkat Penyelesaian" :value="$summary['completion_rate'] . '%'" tone="green" />
-            <x-mobile.stat-box label="Menunggu QC" :value="$summary['pending_qc']" tone="blue" />
-            <x-mobile.stat-box label="Kendala" :value="$summary['kendala_tasks']" tone="orange" />
+            <div class="page-panel p-3">
+                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Total PA</p>
+                <p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $summary['total_tasks'] }}</p>
+            </div>
+            <div class="page-panel p-3">
+                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Tingkat penyelesaian</p>
+                <p class="mt-2 text-2xl font-extrabold text-emerald-600">{{ $summary['completion_rate'] }}%</p>
+            </div>
+            <div class="page-panel p-3">
+                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Menunggu QC</p>
+                <p class="mt-2 text-2xl font-extrabold text-sky-600">{{ $summary['pending_qc'] }}</p>
+            </div>
+            <div class="page-panel p-3">
+                <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Kendala</p>
+                <p class="mt-2 text-2xl font-extrabold text-amber-600">{{ $summary['kendala_tasks'] }}</p>
+            </div>
         </div>
 
-        <x-mobile.card class="p-5">
-            <div class="flex items-start justify-between gap-3">
-                <x-mobile.page-header title="Indikator Kepatuhan" subtitle="Kelengkapan bukti dan keselamatan kerja." />
-                <a href="{{ route('petugas.tasks.index') }}" class="shrink-0 pt-1 text-xs font-extrabold text-sky-700">Kembali ke tugas</a>
+        <section class="page-panel p-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Indikator kepatuhan</h3>
+                <a href="{{ route('petugas.tasks.index') }}" class="text-xs font-bold text-sky-600">Kembali ke tugas</a>
             </div>
-            <div class="mt-5 space-y-5">
-                <x-mobile.progress-bar :percent="$summary['document_compliance']" label="Dokumentasi lengkap" />
-                <x-mobile.progress-bar :percent="$summary['k3_compliance']" label="Checklist K3 selesai" tone="green" />
-            </div>
-        </x-mobile.card>
 
-        <x-mobile.card class="p-5">
-            <div class="flex items-start justify-between gap-3">
-                <x-mobile.page-header title="Daftar PA Hari Ini" subtitle="Ringkasan tugas yang ditugaskan hari ini." />
-                <x-mobile.pill-label tone="slate">{{ $tasks->count() }} item</x-mobile.pill-label>
+            <div class="mt-4 space-y-4">
+                <div>
+                    <div class="mb-1 flex items-center justify-between text-xs font-semibold text-slate-500">
+                        <span>Dokumentasi lengkap</span>
+                        <span>{{ $summary['document_compliance'] }}%</span>
+                    </div>
+                    <div class="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                        <div class="h-full rounded-full bg-sky-600" style="width: {{ $summary['document_compliance'] }}%"></div>
+                    </div>
+                </div>
+
+                <div>
+                    <div class="mb-1 flex items-center justify-between text-xs font-semibold text-slate-500">
+                        <span>Checklist K3 selesai</span>
+                        <span>{{ $summary['k3_compliance'] }}%</span>
+                    </div>
+                    <div class="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                        <div class="h-full rounded-full bg-emerald-600" style="width: {{ $summary['k3_compliance'] }}%"></div>
+                    </div>
+                </div>
             </div>
+        </section>
+
+        <section class="page-panel p-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900">Daftar PA hari ini</h3>
+                <span class="text-xs font-semibold text-slate-400">{{ $tasks->count() }} item</span>
+            </div>
+
             <div class="mt-4 space-y-3">
                 @forelse ($tasks as $task)
-                    <article class="rounded-2xl border border-slate-100 bg-slate-50 p-4">
+                    <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3">
                         <div class="flex items-start justify-between gap-3">
-                            <div class="min-w-0">
-                                <h3 class="break-all font-mono text-sm font-extrabold text-slate-950">{{ $task->pa_number }}</h3>
-                                <p class="mt-1 break-words text-sm font-semibold text-slate-700">{{ $task->customer_name ?? '-' }}</p>
-                                <p class="mt-1 break-all font-mono text-xs text-slate-500">{{ $task->customer_id ?? '-' }}</p>
+                            <div>
+                                <p class="text-[11px] font-bold uppercase tracking-[0.14em] text-sky-600">{{ $task->pa_number }}</p>
+                                <p class="mt-1 text-sm font-semibold text-slate-800">{{ $task->customer_name ?? '-' }}</p>
                             </div>
-                            <x-mobile.status-badge :status="$task->current_status" />
+                            <x-badge-status :status="$task->current_status" />
                         </div>
-                        <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-3 text-xs text-slate-500">
-                            <span>{{ $task->wilayah_display ?? '-' }}</span>
+
+                        <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
+                            <span>{{ $task->region?->kabupaten_kota ?? '-' }}</span>
                             <span>{{ $task->evidences->count() }} bukti</span>
                         </div>
-                    </article>
+                    </div>
                 @empty
-                    <x-mobile.empty-state title="Belum ada PA yang ditugaskan hari ini." description="Tugas yang sudah ditetapkan akan muncul di daftar ini." />
+                    <div class="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center text-sm text-slate-500">
+                        Belum ada PA yang ditugaskan hari ini.
+                    </div>
                 @endforelse
             </div>
-        </x-mobile.card>
+        </section>
     </div>
 @endsection

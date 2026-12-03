@@ -7,27 +7,23 @@ use App\Http\Requests\Admin\StoreOfficerRequest;
 use App\Models\Officer;
 use App\Models\Role;
 use App\Models\User;
-use App\Support\PaginationOptions;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Http\Request;
 
 class OfficerController extends Controller
 {
-    public function index(Request $request)
+    public function index()
     {
         $this->authorize('viewAny', Officer::class);
-        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $officers = Officer::with(['region', 'kantorPerwakilan'])
             ->withCount(['currentPaOrders as active_task_count' => function ($q) {
                 $q->whereIn('current_status', ['ASSIGNED', 'ON_PROGRESS']);
             }])
             ->orderBy('name')
-            ->paginate($perPage)
-            ->withQueryString();
+            ->paginate(20);
 
-        return view('admin.petugas.index', compact('officers', 'perPage'));
+        return view('admin.petugas.index', compact('officers'));
     }
 
     public function create()

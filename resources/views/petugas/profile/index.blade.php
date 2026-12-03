@@ -4,65 +4,65 @@
     $active = 'profile';
     $title = 'Profil Petugas';
     $subtitle = 'Info akun dan data operasional';
-    $profileName = $officer?->name ?? $user->name;
-    $nameParts = preg_split('/\s+/', trim((string) $profileName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    $initials = strtoupper(substr($nameParts[0] ?? 'P', 0, 1) . (count($nameParts) > 1 ? substr(end($nameParts), 0, 1) : ''));
 @endphp
 
 @section('title', 'Profil Petugas')
 
 @section('content')
-    <div class="space-y-4" data-reveal>
-        <section class="overflow-hidden rounded-3xl bg-gradient-to-br from-[#0F5E73] to-slate-950 p-5 text-white shadow-[0_18px_40px_-24px_rgba(15,94,115,0.7)]">
+    <div class="space-y-4 p-4" data-reveal>
+        <section class="overflow-hidden rounded-[24px] bg-[#0D5A71] p-5 text-white shadow-xl shadow-cyan-950/10">
             <div class="flex items-center gap-4">
-                <div class="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-3xl bg-white/10 text-2xl font-extrabold ring-1 ring-white/20">{{ $initials }}</div>
-                <div class="min-w-0">
-                    <x-mobile.pill-label tone="white">Petugas</x-mobile.pill-label>
-                    <h1 class="mt-2 break-words text-xl font-extrabold">{{ $profileName }}</h1>
-                    <p class="mt-0.5 break-all font-mono text-sm text-cyan-100">{{ $officer?->employee_code ?? 'Belum ada NIP' }}</p>
+                <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10 text-2xl font-extrabold ring-1 ring-white/10">
+                    {{ strtoupper(substr(($officer?->name ?? $user->name ?? 'P'), 0, 1)) }}
+                </div>
+                <div>
+                    <p class="text-[10px] font-semibold uppercase tracking-[0.16em] text-cyan-100/70">Petugas</p>
+                    <h2 class="mt-1 text-xl font-extrabold">{{ $officer?->name ?? $user->name }}</h2>
+                    <p class="text-sm text-cyan-50/70">{{ $officer?->employee_code ?? 'Belum ada NIP' }}</p>
                 </div>
             </div>
         </section>
 
-        <x-mobile.card class="p-5">
-            <x-mobile.page-header title="Data Akun" />
-            <dl class="mt-3 divide-y divide-slate-100">
-                <div class="flex items-start justify-between gap-4 py-3">
-                    <dt class="shrink-0 text-sm text-slate-500">Nama</dt>
-                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $profileName }}</dd>
+        <section class="app-card p-4">
+            <h3 class="text-base font-bold text-slate-900">Data Akun</h3>
+            <div class="mt-4 space-y-3 text-sm">
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span class="text-slate-500">Nama</span>
+                    <span class="font-semibold text-slate-800">{{ $officer?->name ?? $user->name }}</span>
                 </div>
-                <div class="flex items-start justify-between gap-4 py-3">
-                    <dt class="shrink-0 text-sm text-slate-500">Email</dt>
-                    <dd class="min-w-0 break-all text-right text-sm font-bold text-slate-800">{{ $user->email }}</dd>
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span class="text-slate-500">Email</span>
+                    <span class="font-semibold text-slate-800">{{ $user->email }}</span>
                 </div>
-                <div class="flex items-start justify-between gap-4 py-3">
-                    <dt class="shrink-0 text-sm text-slate-500">Nomor HP</dt>
-                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $officer?->phone ?? '-' }}</dd>
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span class="text-slate-500">Nomor HP</span>
+                    <span class="font-semibold text-slate-800">{{ $officer?->phone ?? '-' }}</span>
                 </div>
-                <div class="flex items-start justify-between gap-4 py-3">
-                    <dt class="shrink-0 text-sm text-slate-500">NIP / Kode Petugas</dt>
-                    <dd class="min-w-0 break-all text-right font-mono text-sm font-bold text-slate-800">{{ $officer?->employee_code ?? '-' }}</dd>
+                <div class="flex items-center justify-between border-b border-slate-100 pb-2">
+                    <span class="text-slate-500">NIP / Kode Petugas</span>
+                    <span class="font-semibold text-slate-800">{{ $officer?->employee_code ?? '-' }}</span>
                 </div>
-                <div class="flex items-start justify-between gap-4 py-3">
-                    <dt class="shrink-0 text-sm text-slate-500">Wilayah</dt>
-                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $officer?->region?->kabupaten_kota ?? 'Belum ditentukan' }}</dd>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-500">Wilayah</span>
+                    <span class="font-semibold text-slate-800">{{ $officer?->region?->kabupaten_kota ?? 'Belum ditentukan' }}</span>
                 </div>
-            </dl>
-        </x-mobile.card>
-
-        <x-mobile.card class="p-5">
-            <x-mobile.page-header title="Target Harian" />
-            <div class="mt-4 grid grid-cols-2 gap-3">
-                <x-mobile.stat-box label="Target" :value="$officer?->daily_target ?? 0" />
-                <x-mobile.stat-box label="Status" :value="$officer?->is_active ? 'Aktif' : 'Nonaktif'" :tone="$officer?->is_active ? 'green' : 'red'" />
             </div>
-        </x-mobile.card>
+        </section>
 
-        <form method="POST" action="{{ route('logout') }}">
-            @csrf
-            <x-mobile.btn-danger-soft type="submit" class="w-full">
-                <x-dashboard-icon name="logout" class="h-4 w-4" />Keluar
-            </x-mobile.btn-danger-soft>
-        </form>
+        <section class="app-card p-4">
+            <h3 class="text-base font-bold text-slate-900">Target Harian</h3>
+            <div class="mt-4 grid grid-cols-2 gap-3">
+                <div class="rounded-xl bg-slate-50 p-3">
+                    <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Target</p>
+                    <p class="mt-2 text-xl font-extrabold text-slate-900">{{ $officer?->daily_target ?? 0 }}</p>
+                </div>
+                <div class="rounded-xl bg-slate-50 p-3">
+                    <p class="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Status</p>
+                    <p class="mt-2 text-sm font-bold {{ $officer?->is_active ? 'text-emerald-600' : 'text-rose-600' }}">
+                        {{ $officer?->is_active ? 'Aktif' : 'Nonaktif' }}
+                    </p>
+                </div>
+            </div>
+        </section>
     </div>
 @endsection

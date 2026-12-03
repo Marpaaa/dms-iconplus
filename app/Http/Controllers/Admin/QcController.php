@@ -5,7 +5,6 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\PaOrder;
 use App\Models\QcRejectReason;
-use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 
@@ -31,68 +30,46 @@ class QcController extends Controller
         return array_values(array_unique($reasons));
     }
 
+    /**
+     * QC satu PA per satu: admin cari dulu berdasarkan ID Pelanggan
+     * atau No PA, lalu buka halaman detail QC-nya.
+     */
     public function index(Request $request)
     {
-        $search = trim((string) $request->query('q', ''));
-        $filter = (string) $request->query('filter', 'ready');
-        if (! \in_array($filter, ['ready', 'kendala', 'reviewed'], true)) {
-            $filter = 'ready';
-        }
+        $search = trim((string) $request->input('q', ''));
 
-        $perPage = PaginationOptions::resolve($request->query('per_page'), 10);
-
-        $readyQcQuery = PaOrder::query()
-            ->whereIn('current_status', [PaOrder::STATUS_DONE, PaOrder::BLUEPRINT_STATUS_PENDING_QC])
+        $results = collect();
+        $pendingQcCount = PaOrder::query()
             ->where(function ($query) {
-                $query->whereNull('qc_status')
-                    ->orWhere('qc_status', PaOrder::QC_STATUS_PENDING);
-            });
-        $kendalaQcQuery = PaOrder::query()->where('current_status', PaOrder::STATUS_KENDALA);
-        $reviewedQcQuery = PaOrder::query()->where(function ($query) {
-            $query->whereIn('current_status', [PaOrder::QC_STATUS_PASSED, PaOrder::QC_STATUS_REJECTED])
-                ->orWhereIn('qc_status', [PaOrder::QC_STATUS_PASSED, PaOrder::QC_STATUS_REJECTED]);
-        });
-
-        $categoryCounts = [
-            'ready' => (clone $readyQcQuery)->count(),
-            'kendala' => (clone $kendalaQcQuery)->count(),
-            'reviewed' => (clone $reviewedQcQuery)->count(),
-        ];
-
-        $results = match ($filter) {
-            'kendala' => $kendalaQcQuery,
-            'reviewed' => $reviewedQcQuery,
-            default => $readyQcQuery,
-        };
+                $query->where('current_status', PaOrder::STATUS_DONE)
+                    ->orWhere('qc_status', '!=', null);
+            })
+            ->where(function ($query) {
+                $query->where('qc_status', PaOrder::QC_STATUS_PENDING)
+                    ->orWhere(function ($query) {
+                        $query->where('current_status', PaOrder::BLUEPRINT_STATUS_PENDING_QC)
+                            ->whereNull('qc_status');
+                    });
+            })
+            ->count();
 
         if ($search !== '') {
-            $results->where(function ($query) use ($search) {
-                $query->where('customer_id', 'like', "%{$search}%")
-                    ->orWhere('pa_number', 'like', "%{$search}%")
-                    ->orWhere('customer_name', 'like', "%{$search}%");
-            });
+            $results = PaOrder::with(['region', 'currentOfficer.user', 'evidences'])
+                ->where(function ($query) {
+                    $query->where('current_status', PaOrder::STATUS_DONE)
+                        ->orWhere('qc_status', '!=', null);
+                })
+                ->where(function ($query) use ($search) {
+                    $query->where('customer_id', 'like', "%{$search}%")
+                        ->orWhere('pa_number', 'like', "%{$search}%")
+                        ->orWhere('customer_name', 'like', "%{$search}%");
+                })
+                ->latest('updated_at')
+                ->limit(10)
+                ->get();
         }
 
-        $results = $results
-            ->with(['region', 'currentOfficer.user'])
-            ->latest('updated_at')
-            ->paginate($perPage)
-            ->withQueryString();
-
-        $categories = [
-            'ready' => 'Siap QC',
-            'kendala' => 'Kendala',
-            'reviewed' => 'Sudah QC',
-        ];
-
-        return view('admin.qc.index', compact(
-            'results',
-            'search',
-            'filter',
-            'perPage',
-            'categories',
-            'categoryCounts',
-        ));
+        return view('admin.qc.index', compact('results', 'search', 'pendingQcCount'));
     }
 
     public function show(PaOrder $paOrder)

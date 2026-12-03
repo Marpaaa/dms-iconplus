@@ -68,8 +68,8 @@ class MissingUiRoutesTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.pa.index'))
             ->assertOk()
-            ->assertViewHas('wilayahOptions', function ($wilayahOptions) {
-                $values = $wilayahOptions->all();
+            ->assertViewHas('regions', function ($regions) {
+                $values = $regions->pluck('kabupaten_kota')->all();
 
                 return count($values) === 2
                     && $values[0] === 'Kota Bandung'

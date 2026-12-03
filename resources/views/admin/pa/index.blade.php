@@ -171,11 +171,6 @@
 				<option value="{{ $officer->id }}" @selected((string) request('officer_id') === (string) $officer->id)>{{ $officer->name }}</option>
 			@endforeach
 		</select>
-		<select name="per_page" aria-label="Jumlah data per halaman" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-			@foreach(\App\Support\PaginationOptions::PAGE_SIZES as $option)
-				<option value="{{ $option }}" @selected($perPage === $option)>{{ $option }} per halaman</option>
-			@endforeach
-		</select>
 		<div class="flex gap-2">
 			<input type="date" name="pa_date" value="{{ request('pa_date') }}" class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<button class="rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Filter</button>

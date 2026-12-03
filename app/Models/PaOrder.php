@@ -23,12 +23,8 @@ class PaOrder extends Model
 
             $fromStatus = (string) $paOrder->getOriginal('current_status');
             $toStatus = (string) $paOrder->current_status;
-            $qcStatus = $fromStatus === self::STATUS_DONE
-                && \in_array($toStatus, [self::QC_STATUS_PASSED, self::QC_STATUS_REJECTED], true)
-                    ? (string) $paOrder->getAttribute('qc_status')
-                    : (string) $paOrder->getOriginal('qc_status');
 
-            if (! self::canTransitionFromTo($fromStatus, $toStatus, $qcStatus)) {
+            if (! self::canTransitionFromTo($fromStatus, $toStatus)) {
                 throw ValidationException::withMessages([
                     'current_status' => "Transisi status PA dari {$fromStatus} ke {$toStatus} tidak diizinkan.",
                 ]);
@@ -102,7 +98,7 @@ class PaOrder extends Model
         ];
     }
 
-    public static function canTransitionFromTo(string $fromStatus, string $toStatus, ?string $qcStatus = null): bool
+    public static function canTransitionFromTo(string $fromStatus, string $toStatus): bool
     {
         if ($fromStatus === $toStatus) {
             return true;
@@ -112,13 +108,7 @@ class PaOrder extends Model
             self::STATUS_UNASSIGNED => [self::STATUS_ASSIGNED],
             self::STATUS_ASSIGNED => [self::STATUS_ON_PROGRESS, self::STATUS_KENDALA, self::STATUS_UNASSIGNED],
             self::STATUS_ON_PROGRESS => [self::STATUS_DONE, self::STATUS_KENDALA, self::STATUS_CLOSE_ICRM, self::BLUEPRINT_STATUS_PENDING_QC],
-            self::STATUS_DONE => [
-                self::BLUEPRINT_STATUS_PENDING_QC,
-                self::STATUS_KENDALA,
-                self::QC_STATUS_PASSED,
-                self::QC_STATUS_REJECTED,
-                self::BLUEPRINT_STATUS_BAST_ISSUED,
-            ],
+            self::STATUS_DONE => [self::BLUEPRINT_STATUS_PENDING_QC, self::STATUS_KENDALA, self::QC_STATUS_PASSED],
             self::STATUS_KENDALA => [self::STATUS_UNASSIGNED, self::STATUS_ASSIGNED, self::STATUS_ON_PROGRESS],
             self::STATUS_CLOSE_ICRM => [self::BLUEPRINT_STATUS_PENDING_QC],
             self::BLUEPRINT_STATUS_PENDING_QC => [self::QC_STATUS_PASSED, self::QC_STATUS_REJECTED],
@@ -128,18 +118,6 @@ class PaOrder extends Model
             self::BLUEPRINT_STATUS_BAST_VOID => [self::BLUEPRINT_STATUS_BAST_ISSUED],
             self::BLUEPRINT_STATUS_PAID => [],
         ];
-
-        if ($fromStatus === self::STATUS_DONE && $toStatus === self::BLUEPRINT_STATUS_BAST_ISSUED) {
-            return $qcStatus === self::QC_STATUS_PASSED;
-        }
-
-        if ($fromStatus === self::STATUS_DONE && $toStatus === self::QC_STATUS_PASSED) {
-            return $qcStatus === self::QC_STATUS_PASSED;
-        }
-
-        if ($fromStatus === self::STATUS_DONE && $toStatus === self::QC_STATUS_REJECTED) {
-            return $qcStatus === self::QC_STATUS_REJECTED;
-        }
 
         return in_array($toStatus, $allowed[$fromStatus] ?? [], true);
     }

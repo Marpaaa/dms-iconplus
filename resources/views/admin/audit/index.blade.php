@@ -22,8 +22,6 @@
         <a href="{{ route('admin.audit.index') }}" class="rounded-lg px-3 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100">Reset</a>
     </form>
 
-    <x-pagination-size-form :per-page="$perPage" />
-
     <section class="page-panel overflow-hidden">
         <div class="overflow-x-auto">
             <table class="w-full min-w-[900px] text-left text-sm">
