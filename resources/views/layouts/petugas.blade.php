@@ -23,7 +23,7 @@
                     </button>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
-                        <button type="submit" aria-label="Keluar" title="Keluar" class="inline-flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-white shadow-sm hover:bg-slate-800">
+                        <button type="submit" aria-label="Keluar" title="Keluar" class="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-slate-100/80 text-slate-600 shadow-sm backdrop-blur hover:bg-slate-200">
                             <x-dashboard-icon name="logout" class="h-5 w-5" />
                         </button>
                     </form>
