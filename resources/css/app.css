@@ -315,6 +315,15 @@ nav[role="navigation"] [aria-disabled="true"] span {
     padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
 }
 
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+
 .mobile-shell {
     background: linear-gradient(180deg, #f3f7fb 0%, #ffffff 40rem, #ffffff 100%);
     box-shadow: 0 0 48px rgb(15 23 42 / 0.06);

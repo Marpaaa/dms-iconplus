@@ -73,7 +73,7 @@
         </span>
     </div>
 
-    <nav class="mt-5 min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
+    <nav class="no-scrollbar mt-5 min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
         @foreach ($navGroups as $group)
             <div x-data="{ open: true }" class="{{ $loop->first ? '' : 'mt-5' }}">
                 <button type="button" @click="open = ! open" :aria-expanded="open.toString()" x-show="! sidebarCollapsed" x-cloak class="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-[10px] font-bold uppercase tracking-[0.16em] text-white hover:bg-white/10">
