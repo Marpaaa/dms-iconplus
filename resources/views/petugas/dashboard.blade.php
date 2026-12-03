@@ -105,40 +105,29 @@
                         Lanjut ke PA Terdekat (Maps)
                     </x-mobile.btn-dark>
                 @endif
-                <div class="grid grid-cols-2 gap-2">
+                <div class="grid gap-2 {{ $nextTaskWazeUrl ? 'grid-cols-2' : 'grid-cols-1' }}">
                     <button id="route-location-button" type="button" class="inline-flex min-h-11 items-center justify-center rounded-2xl border border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-700 hover:bg-slate-50" aria-label="Gunakan lokasi saya">
                         <x-dashboard-icon name="location" class="mr-1.5 h-4 w-4" />Lokasi Saya
                     </button>
-                    @if ($workRouteUrl)
-                            <x-mobile.btn-outline :href="$workRouteUrl" target="_blank" rel="noopener noreferrer" class="px-2 text-xs">
-                                <span>Semua Rute ({{ min($routeStopCount, 10) }})</span>
-                                <span class="sr-only">Buka rute lengkap ({{ min($routeStopCount, 10) }} stop)</span>
+                    @if ($nextTaskWazeUrl)
+                        <x-mobile.btn-outline :href="$nextTaskWazeUrl" target="_blank" rel="noopener noreferrer" class="px-2 text-xs">
+                            Buka di Waze
                         </x-mobile.btn-outline>
-                    @else
-                        <span class="inline-flex min-h-11 items-center justify-center rounded-2xl border border-slate-100 bg-slate-50 px-2 text-center text-xs font-bold text-slate-400">Rute lengkap belum tersedia</span>
                     @endif
                 </div>
-                @if ($nextTaskWazeUrl)
-                    <x-mobile.btn-outline :href="$nextTaskWazeUrl" target="_blank" rel="noopener noreferrer" class="w-full">
-                        Buka di Waze
-                    </x-mobile.btn-outline>
+                @if ($workRouteUrl)
+                    <a href="{{ $workRouteUrl }}" target="_blank" rel="noopener noreferrer" class="block pt-1 text-center text-xs font-bold text-sky-800">Semua Rute ({{ min($routeStopCount, 10) }}) &rarr;</a>
                 @endif
             </div>
             <p id="route-location-status" class="text-xs leading-5 text-slate-500">
                 @if ($routeOrigin === 'lokasi')
-                    Lokasi aktif: {{ number_format($originLat, 5) }}, {{ number_format($originLng, 5) }}@if ($locationAccuracy !== null) · akurasi ±{{ round($locationAccuracy) }} m @endif
+                    Rute diurutkan dari lokasimu.
                 @elseif ($routeOrigin === 'kp')
-                    Rute diurutkan dari kantor {{ $routeOriginName }}. Ketuk Lokasi Saya untuk memperbarui titik awal.
+                    Rute diurutkan dari kantor {{ $routeOriginName }}.
                 @else
                     Lokasi belum digunakan; urutan mengikuti data wilayah.
                 @endif
             </p>
-            @if ($routeOrigin === 'lokasi')
-                <p class="text-[11px] leading-5 text-slate-400">Diurutkan sebagai rute dari lokasimu — ikuti nomor urut dari atas ke bawah.</p>
-            @elseif ($routeOrigin === 'kp')
-                <p class="text-[11px] leading-5 text-slate-400">Diurutkan sebagai rute dari kantor {{ $routeOriginName }} — ikuti nomor urut dari atas ke bawah.</p>
-            @endif
-            <p class="text-[11px] leading-5 text-slate-400">Urutan rute mengikuti lokasi petugas atau kantor KP yang tersedia. Jarak merupakan perkiraan.</p>
         </x-mobile.card>
 
         <section class="space-y-3">
