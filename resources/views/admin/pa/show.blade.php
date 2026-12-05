@@ -58,6 +58,9 @@
                         <label class="text-xs font-semibold text-slate-700">ID Pelanggan
                             <input type="text" name="customer_id" value="{{ old('customer_id', $paOrder->customer_id) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>
+                        <label class="text-xs font-semibold text-slate-700">ID PLN
+                            <input type="text" name="id_pln" value="{{ old('id_pln', $paOrder->id_pln) }}" placeholder="ID PLN dari plan harian" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                        </label>
                         <label class="text-xs font-semibold text-slate-700">Nama Pelanggan *
                             <input type="text" name="customer_name" required value="{{ old('customer_name', $paOrder->customer_name) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>

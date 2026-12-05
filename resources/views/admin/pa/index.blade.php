@@ -96,6 +96,10 @@
 					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">ID Pelanggan</label>
 						<input type="text" name="customer_id" value="{{ old('customer_id') }}" placeholder="ID pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">ID PLN</label>
+						<input type="text" name="id_pln" value="{{ old('id_pln') }}" placeholder="ID PLN dari plan harian" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Telepon</label>
 						<input type="text" name="contact_phone" value="{{ old('contact_phone') }}" placeholder="No. telepon pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">

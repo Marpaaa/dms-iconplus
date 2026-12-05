@@ -106,6 +106,7 @@ class PaOrderController extends Controller
         $data = $request->validate([
             'pa_number' => ['required', 'string', 'max:255', Rule::unique('pa_orders', 'pa_number')->ignore($paOrder->id)],
             'customer_id' => ['nullable', 'string', 'max:255'],
+            'id_pln' => ['nullable', 'string', 'max:255'],
             'customer_name' => ['required', 'string', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string'],
@@ -120,6 +121,7 @@ class PaOrderController extends Controller
         $paOrder->update([
             'pa_number' => trim($data['pa_number']),
             'customer_id' => $data['customer_id'] ? trim($data['customer_id']) : null,
+            'id_pln' => $data['id_pln'] ? trim($data['id_pln']) : null,
             'customer_name' => trim($data['customer_name']),
             'contact_phone' => $data['contact_phone'] ? trim($data['contact_phone']) : null,
             'address' => $data['address'] ? trim($data['address']) : null,
@@ -311,6 +313,7 @@ class PaOrderController extends Controller
         $data = $request->validate([
             'pa_number' => ['required', 'string', 'max:255', 'unique:pa_orders,pa_number'],
             'customer_id' => ['nullable', 'string', 'max:255'],
+            'id_pln' => ['nullable', 'string', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string'],
             'wilayah' => ['nullable', 'string', 'max:255'],
@@ -324,6 +327,7 @@ class PaOrderController extends Controller
         PaOrder::create([
             'pa_number' => trim($data['pa_number']),
             'customer_id' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : null,
+            'id_pln' => filled($data['id_pln'] ?? null) ? trim($data['id_pln']) : null,
             'customer_name' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : trim($data['pa_number']),
             'contact_phone' => filled($data['contact_phone'] ?? null) ? trim($data['contact_phone']) : null,
             'address' => filled($data['address'] ?? null) ? trim($data['address']) : null,
