@@ -82,7 +82,13 @@
             <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Status KWH Meter</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kwh_status ?: '-' }}</dd></div>
             <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Catatan KWH (petugas)</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kwh_note ?: '-' }}</dd></div>
             <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Keterangan Kendala (petugas)</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->notes ?: '-' }}</dd></div>
-            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">SN ONT</dt><dd class="mt-1 font-mono font-semibold text-slate-700">{{ $paOrder->serial_number_ont ?: '-' }}</dd></div>
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">SN ONT — ketik manual (biar tidak salah ambil ONT)</dt><dd class="mt-1">
+                <form method="POST" action="{{ route('admin.qc.sn', $paOrder) }}" class="flex gap-2">
+                    @csrf @method('PATCH')
+                    <input type="text" name="serial_number_ont" value="{{ old('serial_number_ont', $paOrder->serial_number_ont) }}" maxlength="120" placeholder="Ketik SN ONT dari foto belakang ONT" class="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-sm font-semibold text-slate-700">
+                    <button type="submit" class="shrink-0 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800">Simpan</button>
+                </form>
+            </dd></div>
             <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Kondisi ONT</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kondisi_ont ?: '-' }}</dd></div>
         </dl>
     </section>

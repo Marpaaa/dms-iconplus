@@ -103,6 +103,34 @@ class QcController extends Controller
         return view('admin.qc.show', compact('paOrder', 'reasons'));
     }
 
+    /**
+     * Simpan SN ONT yang diketik manual di halaman QC.
+     * Dipakai kalau petugas mengosongkannya di langkah 2 (SN tidak terbaca
+     * dari foto) — admin membacanya dari foto belakang ONT lalu mengetiknya
+     * di sini, supaya ONT yang dicatat tidak salah ambil.
+     * SN yang terisi berarti SN terbaca (sn_ont_readable = true).
+     */
+    public function updateSn(Request $request, PaOrder $paOrder)
+    {
+        $validated = $request->validate([
+            'serial_number_ont' => ['nullable', 'string', 'max:120'],
+        ]);
+
+        $sn = filled($validated['serial_number_ont'] ?? null)
+            ? trim($validated['serial_number_ont'])
+            : null;
+
+        $paOrder->update([
+            'serial_number_ont' => $sn,
+            'sn_ont_readable' => $sn !== null,
+        ]);
+
+        return back()->with(
+            'success',
+            $sn !== null ? "SN ONT disimpan: {$sn}." : 'SN ONT dikosongkan.'
+        );
+    }
+
     public function review(Request $request, PaOrder $paOrder)
     {
         $validated = $request->validate([

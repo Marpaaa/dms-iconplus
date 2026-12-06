@@ -135,6 +135,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/qc', [QcController::class, 'index'])->name('qc.index');
         Route::get('/qc/{paOrder}', [QcController::class, 'show'])->name('qc.show');
         Route::post('/qc/{paOrder}/review', [QcController::class, 'review'])->name('qc.review');
+        Route::patch('/qc/{paOrder}/sn', [QcController::class, 'updateSn'])->name('qc.sn');
 
         Route::get('/bast', [BastController::class, 'index'])->name('bast.index');
         Route::post('/bast/generate', [BastController::class, 'generate'])->name('bast.generate');
