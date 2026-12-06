@@ -73,6 +73,20 @@
         </div>
     </div>
 
+    {{-- Data & catatan yang diisi petugas di lapangan --}}
+    <section class="page-panel mb-5 p-5">
+        <h3 class="text-lg font-bold text-slate-900">Hasil Kerja Petugas</h3>
+        <p class="text-xs text-slate-400">Data yang diisi petugas di lapangan — dicek di sini sebelum Approve.</p>
+        <dl class="mt-4 grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">ID PLN</dt><dd class="mt-1 font-mono font-semibold text-slate-700">{{ $paOrder->id_pln ?: '-' }}</dd></div>
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Status KWH Meter</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kwh_status ?: '-' }}</dd></div>
+            <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Catatan KWH (petugas)</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kwh_note ?: '-' }}</dd></div>
+            <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Keterangan Kendala (petugas)</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->notes ?: '-' }}</dd></div>
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">SN ONT</dt><dd class="mt-1 font-mono font-semibold text-slate-700">{{ $paOrder->serial_number_ont ?: '-' }}</dd></div>
+            <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Kondisi ONT</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kondisi_ont ?: '-' }}</dd></div>
+        </dl>
+    </section>
+
     @if($paOrder->qc_note)
         <div class="mb-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
             <span class="font-bold">Catatan:</span> {{ $paOrder->qc_note }}

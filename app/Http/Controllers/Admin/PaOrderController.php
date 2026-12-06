@@ -180,7 +180,7 @@ class PaOrderController extends Controller
     }
 
     /**
-     * Template Excel import Master PA: NO PA | ID PELANGGAN | WILAYAH | KP | CATATAN.
+     * Template Excel import Master PA: NO PA | ID PELANGGAN | WILAYAH | KP | CATATAN | ID PLN.
      * WILAYAH diisi manual sebagai teks; KP diisi kode (BDG/CRB/TSM) atau nama KP.
      */
     public function template()
@@ -190,10 +190,10 @@ class PaOrderController extends Controller
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Import PA');
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'WILAYAH', 'KP', 'CATATAN']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'WILAYAH', 'KP', 'CATATAN', 'ID PLN']], null, 'A1');
         $sheet->getStyle('1:1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        foreach (['A', 'B', 'C', 'D', 'E'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 
@@ -207,6 +207,7 @@ class PaOrderController extends Controller
             ['4. Kolom KP diisi kode (BDG/CRB/TSM) atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
             ['5. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
             ['6. PA yang sudah ada akan dilewati dan dilaporkan.'],
+            ['7. Kolom ID PLN diisi nomor ID PLN dari plan harian, boleh dikosongkan.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -284,6 +285,7 @@ class PaOrderController extends Controller
                 ['pa_number' => $number],
                 [
                     'customer_id' => $row['customer_id'],
+                    'id_pln' => $row['id_pln'],
                     'customer_name' => $row['customer_id'] ?: $number,
                     'notes' => $row['notes'],
                     'wilayah' => $row['wilayah'],
@@ -364,6 +366,7 @@ class PaOrderController extends Controller
             $wilayah = trim((string) ($row[2] ?? ''));
             $kp = trim((string) ($row[3] ?? ''));
             $notes = trim((string) ($row[4] ?? ''));
+            $idPln = trim((string) ($row[5] ?? ''));
 
             $importRows[] = [
                 'pa_number' => $number,
@@ -371,6 +374,7 @@ class PaOrderController extends Controller
                 'wilayah' => $wilayah !== '' ? $wilayah : null,
                 'kp' => $kp !== '' ? $kp : null,
                 'notes' => $notes !== '' ? $notes : null,
+                'id_pln' => $idPln !== '' ? $idPln : null,
             ];
         }
 

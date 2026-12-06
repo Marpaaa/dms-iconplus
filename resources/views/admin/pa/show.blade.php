@@ -30,6 +30,7 @@
 
             <dl class="mt-5 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Telepon</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->contact_phone ?: '-' }}</dd></div>
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">ID PLN</dt><dd class="mt-1 font-mono font-semibold text-slate-700">{{ $paOrder->id_pln ?: '-' }}</dd></div>
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Tanggal PA</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->pa_date?->translatedFormat('d F Y') ?? '-' }}</dd></div>
                 <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Alamat</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->address ?: '-' }}</dd></div>
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Wilayah</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->wilayah_display ?? '-' }}</dd></div>

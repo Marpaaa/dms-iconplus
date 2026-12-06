@@ -193,6 +193,7 @@
 					<tr>
 						<th class="px-5 py-3 font-medium">No PA</th>
 						<th class="px-5 py-3 font-medium">ID Pelanggan</th>
+						<th class="px-5 py-3 font-medium">ID PLN</th>
 						<th class="px-5 py-3 font-medium">Wilayah</th>
 						<th class="px-5 py-3 font-medium">Petugas</th>
 						<th class="px-5 py-3 font-medium">Tanggal PA</th>
@@ -209,6 +210,7 @@
 								<p class="mt-1 text-xs text-slate-400">{{ $paOrder->customer_name }}</p>
 							</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
+							<td class="px-5 py-4 font-mono text-sm text-slate-700">{{ $paOrder->id_pln ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->wilayah_display ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status !== \App\Models\PaOrder::STATUS_UNASSIGNED ? ($paOrder->currentOfficer?->name ?? '-') : '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->pa_date?->format('d/m/Y') ?? '-' }}</td>
@@ -229,7 +231,7 @@
 							<td class="px-5 py-4 text-right"><a href="{{ route('admin.pa.show', $paOrder) }}" class="inline-flex items-center rounded-lg bg-sky-50 px-2.5 py-1.5 text-sm font-semibold text-sky-700 hover:bg-sky-100">Detail</a></td>
 						</tr>
 					@empty
-						<tr><td colspan="8" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
+						<tr><td colspan="9" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
 					@endforelse
 				</tbody>
 			</table>
