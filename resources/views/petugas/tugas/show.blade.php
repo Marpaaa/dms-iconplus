@@ -218,7 +218,7 @@
                                 <x-mobile.file-upload id="foto-ont-belakang-sn" name="foto_ont_belakang_sn" label="Foto belakang ONT dengan SN terlihat" required />
                             </div>
                             <label class="block text-sm font-bold text-slate-800" for="serial-number-ont">Serial Number ONT
-                                <input id="serial-number-ont" name="serial_number_ont" value="{{ old('serial_number_ont', $paOrder->serial_number_ont) }}" maxlength="120" required class="mt-1">
+                                <input type="text" id="serial-number-ont" name="serial_number_ont" value="{{ old('serial_number_ont', $paOrder->serial_number_ont) }}" maxlength="120" required class="mt-1">
                             </label>
                             <x-mobile.toast type="warning">Keterbacaan SN diperiksa QC dari foto belakang ONT. Nilai ketikan tidak menggantikan bukti foto.</x-mobile.toast>
                         @elseif ($currentStep === 3)
@@ -300,7 +300,7 @@
                         @else
                             <x-mobile.file-upload id="ba-pengambilan-perangkat" name="ba_pengambilan_perangkat" label="BA Pengambilan ditandatangani pelanggan" accept=".pdf,image/*" required hint="Pilih dokumen PDF atau foto" />
                             <label class="block text-sm font-bold text-slate-800" for="receiver-name">Nama penerima perangkat
-                                <input id="receiver-name" name="receiver_name" value="{{ old('receiver_name') }}" required maxlength="150" class="mt-1">
+                                <input type="text" id="receiver-name" name="receiver_name" value="{{ old('receiver_name') }}" required maxlength="150" class="mt-1">
                             </label>
                             <p class="text-xs leading-5 text-slate-500">Waktu pengambilan dicatat otomatis saat dokumen dikirim. BA ini terpisah dari BAST batch Admin.</p>
                         @endif
