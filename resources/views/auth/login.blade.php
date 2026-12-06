@@ -133,24 +133,4 @@
         </button>
     </form>
 
-    <div class="mt-6 flex items-center gap-3 text-xs text-slate-400">
-        <span class="h-px flex-1 bg-slate-200"></span>
-        Atau
-        <span class="h-px flex-1 bg-slate-200"></span>
-    </div>
-
-    {{-- SSO belum diimplementasikan (di luar scope Blueprint Phase 1) --
-         disabled dan dijelaskan lewat title, bukan dihilangkan sama sekali,
-         supaya tetap terlihat sesuai mockup tapi tidak menjanjikan fitur
-         yang belum ada. --}}
-    <button type="button" disabled title="Belum tersedia -- Phase 1 hanya login email/NIP + password" class="mt-4 flex w-full cursor-not-allowed items-center justify-center gap-2 rounded-lg border border-slate-200 py-2.5 text-sm font-medium text-slate-400">
-        Single Sign-On (SSO) — Segera Hadir
-    </button>
-
-    <div class="mt-6 flex gap-2 rounded-lg bg-slate-50 p-3 text-xs text-slate-500">
-        <svg class="mt-0.5 h-4 w-4 flex-shrink-0 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-        Petugas lapangan login memakai NIP dan kata sandi akun yang dibuatkan Admin — hubungi Admin kalau belum punya akun.
-    </div>
 @endsection
