@@ -217,8 +217,8 @@
                                 <x-mobile.file-upload id="foto-ont-depan" name="foto_ont_depan" label="Foto ONT tampak depan" required />
                                 <x-mobile.file-upload id="foto-ont-belakang-sn" name="foto_ont_belakang_sn" label="Foto belakang ONT dengan SN terlihat" required />
                             </div>
-                            <label class="block text-sm font-bold text-slate-800" for="serial-number-ont">Serial Number ONT (opsional jika tidak terbaca)
-                                <input id="serial-number-ont" name="serial_number_ont" value="{{ old('serial_number_ont', $paOrder->serial_number_ont) }}" maxlength="120" class="mt-1">
+                            <label class="block text-sm font-bold text-slate-800" for="serial-number-ont">Serial Number ONT
+                                <input id="serial-number-ont" name="serial_number_ont" value="{{ old('serial_number_ont', $paOrder->serial_number_ont) }}" maxlength="120" required class="mt-1">
                             </label>
                             <x-mobile.toast type="warning">Keterbacaan SN diperiksa QC dari foto belakang ONT. Nilai ketikan tidak menggantikan bukti foto.</x-mobile.toast>
                         @elseif ($currentStep === 3)

@@ -425,7 +425,7 @@ class TaskController extends Controller
             2 => [
                 'foto_ont_depan' => $image,
                 'foto_ont_belakang_sn' => $image,
-                'serial_number_ont' => ['nullable', 'string', 'max:120'],
+                'serial_number_ont' => ['required', 'string', 'max:120'],
             ],
             3 => [
                 'kabel_panjang_meter' => ['required', 'numeric', 'min:0', 'max:999999.99'],
