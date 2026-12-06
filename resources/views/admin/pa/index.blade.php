@@ -120,6 +120,12 @@
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kelurahan</label>
 						<input type="text" name="kelurahan" value="{{ old('kelurahan') }}" placeholder="Kelurahan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Latitude</label>
+						<input type="number" step="any" name="latitude" value="{{ old('latitude') }}" placeholder="-6.9175" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Longitude</label>
+						<input type="number" step="any" name="longitude" value="{{ old('longitude') }}" placeholder="107.6191" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kantor Perwakilan (KP) *</label>
 						<select name="kantor_perwakilan_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 							<option value="">Pilih KP</option>

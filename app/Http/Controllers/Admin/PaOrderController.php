@@ -14,7 +14,9 @@ use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\UploadedFile;
+use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
@@ -190,24 +192,38 @@ class PaOrderController extends Controller
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Import PA');
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'WILAYAH', 'KP', 'CATATAN', 'ID PLN']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KECAMATAN', 'KELURAHAN', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
         $sheet->getStyle('1:1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        foreach (['A', 'B', 'C', 'D', 'E', 'F'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'] as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
+
+        // Kolom KP: dropdown Bandung / Tasikmalaya / Bogor.
+        $kpValidation = new DataValidation();
+        $kpValidation->setType(DataValidation::TYPE_LIST);
+        $kpValidation->setErrorStyle(DataValidation::STYLE_STOP);
+        $kpValidation->setAllowBlank(true);
+        $kpValidation->setShowDropDown(false);
+        $kpValidation->setFormula1('"Bandung,Tasikmalaya,Bogor"');
+        $sheet->setDataValidation('I2:I500', $kpValidation);
+
+        // Kolom TANGGAL PA: format YYYY-MM-DD supaya terbaca konsisten saat import.
+        $sheet->getStyle('J2:J500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
 
         $petunjuk = $spreadsheet->createSheet();
         $petunjuk->setTitle('Petunjuk');
         $petunjuk->fromArray([
             ['Cara pakai template ini'],
             ['1. Isi kolom NO PA dengan nomor PA (wajib, tidak boleh sama dengan yang sudah ada).'],
-            ['2. Kolom ID PELANGGAN dan CATATAN boleh dikosongkan.'],
-            ['3. Kolom WILAYAH diisi nama kabupaten/kota sebagai teks bebas (mis. Kota Bandung). Kalau dikosongkan, PA dibuat tanpa wilayah.'],
-            ['4. Kolom KP diisi kode (BDG/CRB/TSM) atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
-            ['5. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
-            ['6. PA yang sudah ada akan dilewati dan dilaporkan.'],
-            ['7. Kolom ID PLN diisi nomor ID PLN dari plan harian, boleh dikosongkan.'],
+            ['2. Kolom ID PELANGGAN, ID PLN, TELEPON, ALAMAT, CATATAN, LATITUDE, dan LONGITUDE boleh dikosongkan.'],
+            ['3. Kolom WILAYAH, KECAMATAN, dan KELURAHAN diisi teks bebas (mis. Kota Bandung). Kalau dikosongkan, PA dibuat tanpa wilayah.'],
+            ['4. Kolom KP: pilih dari dropdown (Bandung / Tasikmalaya / Bogor), atau ketik kode (BDG/CRB/TSM/BGR) atau nama KP. Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
+            ['5. Kolom TANGGAL PA diisi tanggal (format YYYY-MM-DD, mis. 2026-12-06). Kalau dikosongkan, dipakai tanggal hari ini.'],
+            ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) diisi koordinat pelanggan. Kalau diisi, koordinat langsung tersimpan — tidak perlu input manual di detail PA.'],
+            ['7. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
+            ['8. PA yang sudah ada akan dilewati dan dilaporkan.'],
+            ['9. File template lama (6 kolom) masih bisa diupload seperti biasa.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -287,10 +303,16 @@ class PaOrderController extends Controller
                     'customer_id' => $row['customer_id'],
                     'id_pln' => $row['id_pln'],
                     'customer_name' => $row['customer_id'] ?: $number,
+                    'contact_phone' => $row['contact_phone'],
+                    'address' => $row['address'],
                     'notes' => $row['notes'],
                     'wilayah' => $row['wilayah'],
+                    'kecamatan' => $row['kecamatan'],
+                    'kelurahan' => $row['kelurahan'],
                     'kantor_perwakilan_id' => $kantor?->id,
-                    'pa_date' => now()->toDateString(),
+                    'latitude' => $row['latitude'],
+                    'longitude' => $row['longitude'],
+                    'pa_date' => $row['pa_date'] ?? now()->toDateString(),
                     'current_status' => PaOrder::STATUS_UNASSIGNED,
                 ]
             );
@@ -323,6 +345,8 @@ class PaOrderController extends Controller
             'kelurahan' => ['nullable', 'string', 'max:150'],
             'kantor_perwakilan_id' => ['required', 'integer', 'exists:kantor_perwakilan,id'],
             'pa_date' => ['required', 'date'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -339,6 +363,8 @@ class PaOrderController extends Controller
             'kelurahan' => filled($data['kelurahan'] ?? null) ? trim($data['kelurahan']) : null,
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'],
             'pa_date' => $data['pa_date'],
+            'latitude' => $data['latitude'] ?? null,
+            'longitude' => $data['longitude'] ?? null,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
 
@@ -349,6 +375,29 @@ class PaOrderController extends Controller
     {
         $spreadsheet = IOFactory::load($file->getRealPath());
         $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+
+        // Deteksi header: baris yang kolom pertamanya 'NO PA'.
+        // Template baru (13 kolom, sama seperti form Tambah PA Manual)
+        // dibaca berdasarkan nama header; template lama (6 kolom) tetap
+        // dibaca dengan urutan kolom lamanya.
+        $headerMap = [];
+        foreach ($rows as $row) {
+            $first = mb_strtolower(trim((string) ($row[0] ?? '')));
+            if (! in_array($first, ['no pa', 'no. pa', 'pa_number', 'pa number'], true)) {
+                continue;
+            }
+            foreach ($row as $index => $cell) {
+                $key = str_replace([' ', '_', '.'], '', mb_strtolower(trim((string) $cell)));
+                if ($key !== '') {
+                    $headerMap[$key] = $index;
+                }
+            }
+            break;
+        }
+
+        $isNewTemplate = isset($headerMap['tanggalpa'])
+            || isset($headerMap['latitude'])
+            || isset($headerMap['longitude']);
 
         $importRows = [];
         foreach ($rows as $row) {
@@ -362,19 +411,51 @@ class PaOrderController extends Controller
                 continue;
             }
 
-            $customerId = trim((string) ($row[1] ?? ''));
-            $wilayah = trim((string) ($row[2] ?? ''));
-            $kp = trim((string) ($row[3] ?? ''));
-            $notes = trim((string) ($row[4] ?? ''));
-            $idPln = trim((string) ($row[5] ?? ''));
+            if ($isNewTemplate) {
+                $get = fn (string $key): string => isset($headerMap[$key])
+                    ? trim((string) ($row[$headerMap[$key]] ?? ''))
+                    : '';
+                $customerId = $get('idpelanggan');
+                $idPln = $get('idpln');
+                $contactPhone = $get('telepon');
+                $address = $get('alamat');
+                $wilayah = $get('wilayah');
+                $kecamatan = $get('kecamatan');
+                $kelurahan = $get('kelurahan');
+                $kp = $get('kp');
+                $notes = $get('catatan');
+                $paDate = $this->parseImportDate($row[$headerMap['tanggalpa']] ?? null);
+                $latitude = $this->parseImportCoordinate($row[$headerMap['latitude']] ?? null, -90, 90);
+                $longitude = $this->parseImportCoordinate($row[$headerMap['longitude']] ?? null, -180, 180);
+            } else {
+                $customerId = trim((string) ($row[1] ?? ''));
+                $wilayah = trim((string) ($row[2] ?? ''));
+                $kp = trim((string) ($row[3] ?? ''));
+                $notes = trim((string) ($row[4] ?? ''));
+                $idPln = trim((string) ($row[5] ?? ''));
+                $contactPhone = '';
+                $address = '';
+                $kecamatan = '';
+                $kelurahan = '';
+                $paDate = null;
+                $latitude = null;
+                $longitude = null;
+            }
 
             $importRows[] = [
                 'pa_number' => $number,
                 'customer_id' => $customerId !== '' ? $customerId : null,
+                'id_pln' => $idPln !== '' ? $idPln : null,
+                'contact_phone' => $contactPhone !== '' ? $contactPhone : null,
+                'address' => $address !== '' ? $address : null,
                 'wilayah' => $wilayah !== '' ? $wilayah : null,
+                'kecamatan' => $kecamatan !== '' ? $kecamatan : null,
+                'kelurahan' => $kelurahan !== '' ? $kelurahan : null,
                 'kp' => $kp !== '' ? $kp : null,
                 'notes' => $notes !== '' ? $notes : null,
-                'id_pln' => $idPln !== '' ? $idPln : null,
+                'pa_date' => $paDate,
+                'latitude' => $latitude,
+                'longitude' => $longitude,
             ];
         }
 
@@ -382,8 +463,66 @@ class PaOrderController extends Controller
     }
 
     /**
-     * Peta kode KP (BDG/CRB/TSM) dan nama KP (huruf kecil) ke
-     * KantorPerwakilan, untuk kolom KP di file import.
+     * Tanggal dari kolom TANGGAL PA: terima 'YYYY-MM-DD', 'DD/MM/YYYY',
+     * 'MM/DD/YYYY', atau serial tanggal Excel. Tidak dikenali -> null
+     * (pemanggil memakai tanggal hari ini).
+     */
+    private function parseImportDate(mixed $value): ?string
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return null;
+        }
+
+        if (is_numeric($value)) {
+            try {
+                return Date::excelToDateTimeObject((float) $value)->format('Y-m-d');
+            } catch (\Throwable) {
+                return null;
+            }
+        }
+
+        $text = trim((string) $value);
+
+        foreach (['Y-m-d', 'd/m/Y', 'm/d/Y', 'd-m-Y', 'Y/m/d', 'd.m.Y'] as $format) {
+            $parsed = \DateTimeImmutable::createFromFormat('!' . $format, $text);
+            if ($parsed !== false && $parsed->format($format) === $text) {
+                return $parsed->format('Y-m-d');
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Koordinat dari kolom LATITUDE/LONGITUDE: terima angka, atau teks
+     * desimal koma ala Indonesia ('-6,9175'). Di luar rentang atau
+     * tidak dikenali -> null (koordinat dikosongkan, PA tetap dibuat).
+     */
+    private function parseImportCoordinate(mixed $value, float $min, float $max): ?float
+    {
+        if ($value === null || trim((string) $value) === '') {
+            return null;
+        }
+
+        $text = trim((string) $value);
+
+        if (str_contains($text, ',') && ! str_contains($text, '.')) {
+            $text = str_replace(',', '.', $text);
+        }
+
+        if (! is_numeric($text)) {
+            return null;
+        }
+
+        $number = (float) $text;
+
+        return $number >= $min && $number <= $max ? $number : null;
+    }
+
+    /**
+     * Peta kode KP (BDG/CRB/TSM/BGR), nama KP ('KP Bandung'), dan nama
+     * kota tanpa awalan 'KP ' ('Bandung') ke KantorPerwakilan, untuk
+     * kolom KP di file import.
      */
     private function kpMap(): array
     {
@@ -392,6 +531,8 @@ class PaOrderController extends Controller
         foreach (KantorPerwakilan::query()->get() as $kantor) {
             $map[mb_strtolower(trim((string) $kantor->kode))] = $kantor;
             $map[mb_strtolower(trim((string) $kantor->nama))] = $kantor;
+            $short = preg_replace('/^kp\s+/i', '', (string) $kantor->nama);
+            $map[mb_strtolower(trim((string) $short))] = $kantor;
         }
 
         return $map;

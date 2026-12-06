@@ -17,6 +17,7 @@ class KantorPerwakilanDemoSeeder extends Seeder
             ['kode' => 'BDG', 'nama' => 'KP Bandung', 'lat' => -6.9175, 'lng' => 107.6191],
             ['kode' => 'CRB', 'nama' => 'KP Cirebon', 'lat' => -6.7063, 'lng' => 108.5570],
             ['kode' => 'TSM', 'nama' => 'KP Tasikmalaya', 'lat' => -7.3274, 'lng' => 108.2207],
+            ['kode' => 'BGR', 'nama' => 'KP Bogor', 'lat' => -6.5971, 'lng' => 106.8060],
         ];
 
         $legacyOffices = [
