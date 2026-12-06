@@ -208,7 +208,7 @@ class PaOrderController extends Controller
             ['1. Isi kolom NO PA dengan nomor PA (wajib, tidak boleh sama dengan yang sudah ada).'],
             ['2. Kolom ID PELANGGAN, ID PLN, TELEPON, ALAMAT, CATATAN, LATITUDE, dan LONGITUDE boleh dikosongkan.'],
             ['3. Kolom WILAYAH, KECAMATAN, dan KELURAHAN diisi teks bebas (mis. Kota Bandung). Kalau dikosongkan, PA dibuat tanpa wilayah.'],
-            ['4. Kolom KP diisi nama kota (Bandung / Tasikmalaya / Cirebon / Bogor), kode (BDG/CRB/TSM/BGR), atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
+            ['4. Kolom KP diisi nama kota (Bandung / Tasikmalaya / Cirebon), kode (BDG/CRB/TSM), atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
             ['5. Kolom TANGGAL PA diisi tanggal (format YYYY-MM-DD, mis. 2026-12-06). Kalau dikosongkan, dipakai tanggal hari ini.'],
             ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) diisi koordinat pelanggan. Kalau diisi, koordinat langsung tersimpan — tidak perlu input manual di detail PA.'],
             ['7. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
@@ -510,7 +510,7 @@ class PaOrderController extends Controller
     }
 
     /**
-     * Peta kode KP (BDG/CRB/TSM/BGR), nama KP ('KP Bandung'), dan nama
+     * Peta kode KP (BDG/CRB/TSM), nama KP ('KP Bandung'), dan nama
      * kota tanpa awalan 'KP ' ('Bandung') ke KantorPerwakilan, untuk
      * kolom KP di file import.
      */
