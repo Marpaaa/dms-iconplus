@@ -14,7 +14,6 @@ use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\UploadedFile;
-use PhpOffice\PhpSpreadsheet\Cell\DataValidation;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Shared\Date;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -199,15 +198,6 @@ class PaOrderController extends Controller
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 
-        // Kolom KP: dropdown Bandung / Tasikmalaya / Bogor.
-        $kpValidation = new DataValidation();
-        $kpValidation->setType(DataValidation::TYPE_LIST);
-        $kpValidation->setErrorStyle(DataValidation::STYLE_STOP);
-        $kpValidation->setAllowBlank(true);
-        $kpValidation->setShowDropDown(false);
-        $kpValidation->setFormula1('"Bandung,Tasikmalaya,Bogor"');
-        $sheet->setDataValidation('I2:I500', $kpValidation);
-
         // Kolom TANGGAL PA: format YYYY-MM-DD supaya terbaca konsisten saat import.
         $sheet->getStyle('J2:J500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
 
@@ -218,7 +208,7 @@ class PaOrderController extends Controller
             ['1. Isi kolom NO PA dengan nomor PA (wajib, tidak boleh sama dengan yang sudah ada).'],
             ['2. Kolom ID PELANGGAN, ID PLN, TELEPON, ALAMAT, CATATAN, LATITUDE, dan LONGITUDE boleh dikosongkan.'],
             ['3. Kolom WILAYAH, KECAMATAN, dan KELURAHAN diisi teks bebas (mis. Kota Bandung). Kalau dikosongkan, PA dibuat tanpa wilayah.'],
-            ['4. Kolom KP: pilih dari dropdown (Bandung / Tasikmalaya / Bogor), atau ketik kode (BDG/CRB/TSM/BGR) atau nama KP. Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
+            ['4. Kolom KP diisi nama kota (Bandung / Tasikmalaya / Cirebon / Bogor), kode (BDG/CRB/TSM/BGR), atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
             ['5. Kolom TANGGAL PA diisi tanggal (format YYYY-MM-DD, mis. 2026-12-06). Kalau dikosongkan, dipakai tanggal hari ini.'],
             ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) diisi koordinat pelanggan. Kalau diisi, koordinat langsung tersimpan — tidak perlu input manual di detail PA.'],
             ['7. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
