@@ -172,7 +172,7 @@ class QcController extends Controller
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F4C81']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
         ]);
-        $sheet->getRowDimension(4)->setHeight(34);
+        $sheet->getRowDimension(4)->setRowHeight(34);
         $sheet->freezePane('D5');
         $sheet->setAutoFilter('A4:' . $lastColumn . '4');
         $sheet->getColumnDimension('A')->setWidth(24);
@@ -191,7 +191,7 @@ class QcController extends Controller
             $sheet->getStyle('A' . $row . ':C' . $row)->getAlignment()
                 ->setVertical(Alignment::VERTICAL_CENTER)
                 ->setWrapText(true);
-            $sheet->getRowDimension($row)->setHeight(82);
+            $sheet->getRowDimension($row)->setRowHeight(82);
 
             $latestEvidence = $paOrder->evidences->groupBy('type')->map(fn ($items) => $items->first());
             $column = 4;

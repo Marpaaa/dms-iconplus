@@ -189,7 +189,7 @@ class PaymentController extends Controller
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '174F5F']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
-        $sheet->getRowDimension(1)->setHeight(26);
+        $sheet->getRowDimension(1)->setRowHeight(26);
 
         $sheet->setCellValue('A2', 'Petugas');
         $sheet->mergeCells('B2:G2');
@@ -275,7 +275,7 @@ class PaymentController extends Controller
             'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '174F5F']],
             'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
-        $sheet->getRowDimension(1)->setHeight(26);
+        $sheet->getRowDimension(1)->setRowHeight(26);
 
         $sheet->fromArray([['AREA', 'Nama Petugas', 'VALUE', 'HARGA', 'TOTAL', 'NO. REKENING', 'BANK', 'PEMILIK REKENING']], null, 'A2');
         $sheet->getStyle('A2:H2')->applyFromArray([
