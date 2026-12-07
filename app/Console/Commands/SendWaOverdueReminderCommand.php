@@ -30,16 +30,24 @@ class SendWaOverdueReminderCommand extends Command
             $query->where('region_id', $regionId);
         }
 
-        $officers = $query->with(['user', 'region'])->get();
+        $officers = $query->with([
+            'user',
+            'region',
+            'currentPaOrders' => function ($q) use ($days) {
+                $q->whereIn('current_status', [PaOrder::STATUS_ASSIGNED, PaOrder::STATUS_ON_PROGRESS])
+                    ->whereDate('assigned_date', '<=', now()->subDays($days)->toDateString())
+                    ->orderBy('assigned_date')
+                    ->orderBy('pa_number');
+            },
+        ])->get();
         $sent = 0;
 
         foreach ($officers as $officer) {
-            $target = max(1, (int) ($officer->daily_target ?? 20));
             $status = $service->send(
                 $officer,
-                $service->buildDefaultMessage($officer, $officer->region?->kabupaten_kota, $target),
+                $service->buildPaListMessage($officer->currentPaOrders),
                 $officer->region?->kabupaten_kota,
-                $target
+                $officer->currentPaOrders->count()
             );
 
             if ($status !== null) {

@@ -382,12 +382,33 @@ class AssignmentGenerationTest extends TestCase
             'daily_target' => 20,
         ]);
 
-        $pas = PaOrder::factory()->count(2)->create([
-            'region_id' => $region->id,
-            'kantor_perwakilan_id' => $office->id,
-            'current_status' => PaOrder::STATUS_UNASSIGNED,
-            'current_officer_id' => null,
-            'assigned_date' => null,
+        $pas = collect([
+            PaOrder::factory()->create([
+                'pa_number' => 'PA-WA-001',
+                'customer_id' => '121001424108',
+                'id_pln' => '535811934995',
+                'contact_phone' => '6288220630792',
+                'customer_name' => 'IHSAN FARID MUTTAQIN',
+                'address' => 'JL. SOMAWINATA NO 41 RT 2 RW 1 TANIMULYA',
+                'region_id' => $region->id,
+                'kantor_perwakilan_id' => $office->id,
+                'current_status' => PaOrder::STATUS_UNASSIGNED,
+                'current_officer_id' => null,
+                'assigned_date' => null,
+            ]),
+            PaOrder::factory()->create([
+                'pa_number' => 'PA-WA-002',
+                'customer_id' => '121000743669',
+                'id_pln' => '535812244856',
+                'contact_phone' => '081394923617',
+                'customer_name' => 'FACHRI KOESHARDONO -',
+                'address' => 'PERUMAHAN BUMI SARIWANGI 1 BLOK L-30 KAB BANDUNG BARAT',
+                'region_id' => $region->id,
+                'kantor_perwakilan_id' => $office->id,
+                'current_status' => PaOrder::STATUS_UNASSIGNED,
+                'current_officer_id' => null,
+                'assigned_date' => null,
+            ]),
         ]);
 
         $this->actingAs($admin)
@@ -410,7 +431,33 @@ class AssignmentGenerationTest extends TestCase
             'status' => 'sent',
         ]);
 
-        $this->assertTrue(Notification::query()->where('user_id', $officer->user_id)->exists());
+        $expectedMessage = implode("\n", [
+            'ID Pelanggan',
+            '121001424108',
+            'ID PLN',
+            '535811934995',
+            'Telepon',
+            '+6288220630792',
+            'Nama',
+            'IHSAN FARID MUTTAQIN',
+            'Alamat',
+            'JL. SOMAWINATA NO 41 RT 2 RW 1 TANIMULYA',
+            '',
+            'ID Pelanggan',
+            '121000743669',
+            'ID PLN',
+            '535812244856',
+            'Telepon',
+            '+6281394923617',
+            'Nama',
+            'FACHRI KOESHARDONO -',
+            'Alamat',
+            'PERUMAHAN BUMI SARIWANGI 1 BLOK L-30 KAB BANDUNG BARAT',
+        ]);
+        $this->assertSame(
+            $expectedMessage,
+            Notification::query()->where('user_id', $officer->user_id)->latest('id')->value('message')
+        );
     }
 
     public function test_admin_can_withdraw_assignment_before_work_starts(): void
@@ -451,7 +498,7 @@ class AssignmentGenerationTest extends TestCase
             'to_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
     }
-    public function test_unassigned_list_can_be_sorted_as_a_route_from_kp(): void
+    public function test_unassigned_list_has_no_sort_filter(): void
     {
         $admin = $this->adminUser();
         $office = KantorPerwakilan::create([
@@ -465,11 +512,7 @@ class AssignmentGenerationTest extends TestCase
             'kantor_perwakilan_id' => $office->id,
         ]);
 
-        // Jarak dari KP: A = 2, C = 2,5, B = 3,6 — jadi urutan jarak
-        // murni dari KP adalah A, C, B. Tapi rute greedy berangkat
-        // dari KP ke A, lalu dari A ke B (3) lebih dekat daripada ke
-        // C (3,2), jadi urutan rute adalah A, B, C.
-        // pa_date dibuat supaya urutan default (tertua) adalah C, B, A.
+        // pa_date dibuat supaya urutan daftar adalah C, B, A.
         PaOrder::factory()->create([
             'pa_number' => 'PA-C',
             'region_id' => $bandung->id,
@@ -501,57 +544,53 @@ class AssignmentGenerationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
             ->assertOk()
-            ->assertSeeInOrder(['PA-C', 'PA-B', 'PA-A']);
-
-        $this->actingAs($admin)
-            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'rute']))
-            ->assertOk()
-            ->assertSeeInOrder(['PA-A', 'PA-B', 'PA-C'])
-            ->assertSee('km dari KP')
-            ->assertSee('km dari PA sebelumnya');
+            ->assertSeeInOrder(['PA-C', 'PA-B', 'PA-A'])
+            ->assertDontSee('Rute terdekat')
+            ->assertDontSee('PA tertua')
+            ->assertDontSee('name="sort"', false)
+            ->assertDontSee('name="kabupaten"', false)
+            ->assertDontSee('name="kecamatan"', false)
+            ->assertDontSee('name="kelurahan"', false);
     }
 
-    public function test_unassigned_list_places_pa_without_coordinates_last_when_sorted_as_a_route(): void
+    public function test_unassigned_single_search_bar_matches_customer_and_wilayah(): void
     {
         $admin = $this->adminUser();
-        $office = KantorPerwakilan::create([
-            'nama' => 'KP Bandung',
-            'kode' => 'BDG',
-            'latitude' => -6.9175,
-            'longitude' => 107.6191,
-        ]);
-        $bandung = Region::create([
-            'kabupaten_kota' => 'Kota Bandung',
-            'kantor_perwakilan_id' => $office->id,
-        ]);
-
+        $office = KantorPerwakilan::create(['nama' => 'KP Bandung', 'kode' => 'BDG']);
         PaOrder::factory()->create([
-            'pa_number' => 'PA-TANPA-KOORD',
-            'region_id' => $bandung->id,
+            'pa_number' => 'PA-SEARCH-001',
+            'customer_id' => '121001424108',
+            'customer_name' => 'IHSAN FARID MUTTAQIN',
             'kantor_perwakilan_id' => $office->id,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
-            'pa_date' => now()->subDays(30)->toDateString(),
-            'latitude' => null,
-            'longitude' => null,
+            'wilayah' => 'Bandung Barat',
+            'kecamatan' => 'Ngamprah',
+            'kelurahan' => 'Tanimulya',
         ]);
         PaOrder::factory()->create([
-            'pa_number' => 'PA-DEKAT-002',
-            'region_id' => $bandung->id,
+            'pa_number' => 'PA-SEARCH-002',
+            'customer_id' => '121000743669',
+            'customer_name' => 'FACHRI KOESHARDONO',
             'kantor_perwakilan_id' => $office->id,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
-            'pa_date' => now()->subDays(1)->toDateString(),
-            'latitude' => -6.9200,
-            'longitude' => 107.6200,
+            'wilayah' => 'Cianjur',
+            'kecamatan' => 'Cilaku',
+            'kelurahan' => 'Sindangsari',
         ]);
 
-        $this->actingAs($admin)
-            ->get(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id, 'sort' => 'rute']))
-            ->assertOk()
-            ->assertSeeInOrder(['PA-DEKAT-002', 'PA-TANPA-KOORD'])
-            ->assertSee('Tanpa koordinat');
+        foreach (['PA-SEARCH-001', '121001424108', 'IHSAN', 'Bandung Barat', 'Ngamprah', 'Tanimulya', 'Bandung Barat Ngamprah Tanimulya'] as $search) {
+            $this->actingAs($admin)
+                ->get(route('admin.assignments.index', [
+                    'kantor_perwakilan_id' => $office->id,
+                    'q' => $search,
+                ]))
+                ->assertOk()
+                ->assertSee('PA-SEARCH-001')
+                ->assertDontSee('PA-SEARCH-002');
+        }
     }
 
-    public function test_unassigned_list_filters_wilayah_parts_and_selects_all_filtered(): void
+    public function test_unassigned_single_search_selects_all_matching_wilayah(): void
     {
         $admin = $this->adminUser();
         $office = KantorPerwakilan::create(['nama' => 'KP Bandung', 'kode' => 'BDG']);
@@ -583,30 +622,24 @@ class AssignmentGenerationTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.assignments.index', [
                 'kantor_perwakilan_id' => $office->id,
-                'kabupaten' => 'Sukabumi',
-                'kecamatan' => 'Simpenan',
-                'kelurahan' => 'Cidadap',
+                'q' => 'Sukabumi Simpenan Cidadap',
             ]))
             ->assertOk()
             ->assertSee('PA-WILAYAH-A')
             ->assertSee('PA-WILAYAH-B')
             ->assertDontSee('PA-WILAYAH-C')
             ->assertSee('Pilih semua yang tampil')
-            ->assertSee('Pilih semua hasil filter');
+            ->assertSee('Pilih semua hasil pencarian');
 
         $this->actingAs($admin)
             ->post(route('admin.assignments.add-to-batch'), [
                 'kantor_perwakilan_id' => $office->id,
                 'select_all_filtered' => 1,
-                'kabupaten' => 'Sukabumi',
-                'kecamatan' => 'Simpenan',
-                'kelurahan' => 'Cidadap',
+                'q' => 'Sukabumi Simpenan Cidadap',
             ])
             ->assertRedirect(route('admin.assignments.index', [
                 'kantor_perwakilan_id' => $office->id,
-                'kabupaten' => 'Sukabumi',
-                'kecamatan' => 'Simpenan',
-                'kelurahan' => 'Cidadap',
+                'q' => 'Sukabumi Simpenan Cidadap',
             ]))
             ->assertSessionHas('status', '2 PA ditambahkan ke batch.');
 

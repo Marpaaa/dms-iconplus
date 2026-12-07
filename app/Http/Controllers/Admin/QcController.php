@@ -43,7 +43,7 @@ class QcController extends Controller
     {
         $search = trim((string) $request->query('q', ''));
         $filter = (string) $request->query('filter', 'ready');
-        if (! \in_array($filter, ['ready', 'kendala', 'reviewed'], true)) {
+        if (! \in_array($filter, ['ready', 'kendala', 'revisi', 'reviewed'], true)) {
             $filter = 'ready';
         }
 
@@ -56,19 +56,28 @@ class QcController extends Controller
                     ->orWhere('qc_status', PaOrder::QC_STATUS_PENDING);
             });
         $kendalaQcQuery = PaOrder::query()->where('current_status', PaOrder::STATUS_KENDALA);
+        // PA yang ditolak QC masuk Revisi QC, termasuk saat petugas
+        // sudah mulai mengerjakan revisinya (current_status berubah,
+        // tetapi qc_status tetap REJECTED sampai dikirim ulang).
+        $revisiQcQuery = PaOrder::query()->where(function ($query) {
+            $query->where('current_status', PaOrder::QC_STATUS_REJECTED)
+                ->orWhere('qc_status', PaOrder::QC_STATUS_REJECTED);
+        });
         $reviewedQcQuery = PaOrder::query()->where(function ($query) {
-            $query->whereIn('current_status', [PaOrder::QC_STATUS_PASSED, PaOrder::QC_STATUS_REJECTED])
-                ->orWhereIn('qc_status', [PaOrder::QC_STATUS_PASSED, PaOrder::QC_STATUS_REJECTED]);
+            $query->where('current_status', PaOrder::QC_STATUS_PASSED)
+                ->orWhere('qc_status', PaOrder::QC_STATUS_PASSED);
         });
 
         $categoryCounts = [
             'ready' => (clone $readyQcQuery)->count(),
             'kendala' => (clone $kendalaQcQuery)->count(),
+            'revisi' => (clone $revisiQcQuery)->count(),
             'reviewed' => (clone $reviewedQcQuery)->count(),
         ];
 
         $results = match ($filter) {
             'kendala' => $kendalaQcQuery,
+            'revisi' => $revisiQcQuery,
             'reviewed' => $reviewedQcQuery,
             default => $readyQcQuery,
         };
@@ -90,6 +99,7 @@ class QcController extends Controller
         $categories = [
             'ready' => 'Siap QC',
             'kendala' => 'Kendala',
+            'revisi' => 'Revisi QC',
             'reviewed' => 'Sudah QC',
         ];
 

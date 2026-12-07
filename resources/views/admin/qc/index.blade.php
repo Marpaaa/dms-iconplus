@@ -3,7 +3,7 @@
 @php
     $active = 'qc';
     $title = 'QC PA';
-    $subtitle = 'Periksa PA berdasarkan kesiapan QC, kendala, dan hasil pemeriksaan';
+    $subtitle = 'Periksa PA berdasarkan kesiapan QC, kendala, revisi, dan hasil pemeriksaan';
 @endphp
 
 @section('title', 'QC PA')
@@ -17,7 +17,7 @@
         </div>
     </div>
 
-    <div class="mb-5 grid gap-3 sm:grid-cols-3">
+    <div class="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         @foreach($categories as $key => $label)
             <a href="{{ route('admin.qc.index', ['filter' => $key, 'q' => $search ?: null, 'per_page' => $perPage]) }}"
                 @class([
@@ -99,7 +99,7 @@
                             </td>
                             <td class="px-5 py-4 text-right">
                                 <a href="{{ route('admin.qc.show', $paOrder) }}" class="inline-flex items-center rounded-lg bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700">
-                                    {{ $filter === 'ready' ? 'Mulai QC' : ($filter === 'reviewed' ? 'Lihat QC' : 'Buka PA') }}
+                                    {{ $filter === 'ready' ? 'Mulai QC' : ($filter === 'revisi' ? 'Lihat Revisi' : ($filter === 'reviewed' ? 'Lihat QC' : 'Buka PA')) }}
                                 </a>
                             </td>
                         </tr>

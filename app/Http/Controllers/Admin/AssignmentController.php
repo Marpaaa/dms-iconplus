@@ -8,7 +8,6 @@ use App\Models\Assignment;
 use App\Models\KantorPerwakilan;
 use App\Models\Officer;
 use App\Models\PaOrder;
-use App\Services\RouteOrderingService;
 use App\Models\Region;
 use App\Services\WhatsappReminderService;
 use Illuminate\Database\Eloquent\Builder;
@@ -36,6 +35,26 @@ class AssignmentController extends Controller
         if ($selectedKantorPerwakilan) {
             $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
             $officers = Officer::query()
+                ->with(['currentPaOrders' => function ($query) use ($selectedKantorPerwakilan, $regionIds) {
+                    $query->where(function ($query) use ($selectedKantorPerwakilan, $regionIds) {
+                        $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id);
+                        if ($regionIds !== []) {
+                            $query->orWhere(function ($query) use ($regionIds) {
+                                $query->whereNull('kantor_perwakilan_id')
+                                    ->whereIn('region_id', $regionIds);
+                            });
+                        }
+                    })
+                        ->whereIn('current_status', [
+                            PaOrder::STATUS_ASSIGNED,
+                            PaOrder::STATUS_ON_PROGRESS,
+                            PaOrder::STATUS_KENDALA,
+                            PaOrder::STATUS_CLOSE_ICRM,
+                            PaOrder::QC_STATUS_REJECTED,
+                        ])
+                        ->orderBy('assigned_date')
+                        ->orderBy('pa_number');
+                }])
                 ->where('is_active', true)
                 ->where(function ($query) use ($selectedKantorPerwakilan, $regionIds) {
                     $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id);
@@ -60,82 +79,25 @@ class AssignmentController extends Controller
                 ->get();
         }
 
-        // Daftar PA yang belum ditugaskan di KP ini. Filter wilayah
-        // dipisah kabupaten/kecamatan/kelurahan dan bisa diketik/dicari
-        // lewat datalist. PA yang sudah masuk batch tidak tampil lagi.
+        // Daftar PA yang belum ditugaskan di KP ini. Satu search bar
+        // mencari No PA, ID pelanggan, nama pelanggan, kabupaten,
+        // kecamatan, dan kelurahan sekaligus. PA yang sudah masuk
+        // batch tidak tampil lagi.
         $unassignedPas = collect();
         $unassignedTotal = 0;
         $search = trim((string) $request->string('q'));
-        $kabupaten = trim((string) $request->string('kabupaten'));
-        $kecamatan = trim((string) $request->string('kecamatan'));
-        $kelurahan = trim((string) $request->string('kelurahan'));
-        $sort = $request->string('sort')->toString();
-        if (! in_array($sort, ['tertua', 'rute'], true)) {
-            $sort = 'tertua';
-        }
-        $kabupatenOptions = collect();
-        $kecamatanOptions = collect();
-        $kelurahanOptions = collect();
 
         if ($selectedKantorPerwakilan) {
-            $optionRows = $this->unassignedQuery($selectedKantorPerwakilan, $batchPaIds)
-                ->select(['wilayah', 'kecamatan', 'kelurahan', 'region_id'])
-                ->distinct()
-                ->with('region')
-                ->get();
-
-            foreach ($optionRows as $optionRow) {
-                $parts = $optionRow->wilayahParts();
-                if (filled($parts['kabupaten'])) {
-                    $kabupatenOptions->push($parts['kabupaten']);
-                }
-                if (filled($parts['kecamatan'])) {
-                    $kecamatanOptions->push($parts['kecamatan']);
-                }
-                if (filled($parts['kelurahan'])) {
-                    $kelurahanOptions->push($parts['kelurahan']);
-                }
-            }
-            $kabupatenOptions = $kabupatenOptions->unique()->sort()->values();
-            $kecamatanOptions = $kecamatanOptions->unique()->sort()->values();
-            $kelurahanOptions = $kelurahanOptions->unique()->sort()->values();
-
             $unassignedQuery = $this->unassignedQuery($selectedKantorPerwakilan, $batchPaIds);
-            $this->applyUnassignedFilters($unassignedQuery, $search, $kabupaten, $kecamatan, $kelurahan);
+            $this->applyUnassignedSearch($unassignedQuery, $search);
 
             $unassignedTotal = (clone $unassignedQuery)->count();
             $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')->limit(100)->get();
-
-            // Urutan Rute terdekat: greedy nearest-neighbor lewat
-            // RouteOrderingService (dipakai bersama halaman petugas).
-            // Berangkat dari kantor KP, lalu tiap PA berikutnya adalah
-            // PA yang paling dekat dengan PA sebelumnya, supaya petugas
-            // mengunjungi alamat yang berdekatan secara berurutan dan
-            // tidak bolak-balik. PA tanpa koordinat ditaruh paling
-            // akhir. Kalau KP tidak punya koordinat, urutan tetap
-            // seperti semula (pa_date). Koordinat PA diisi dari
-            // halaman detail PA.
-            if ($sort === 'rute') {
-                $kpLatitude = $selectedKantorPerwakilan->latitude;
-                $kpLongitude = $selectedKantorPerwakilan->longitude;
-                if (is_numeric($kpLatitude) && is_numeric($kpLongitude)) {
-                    $unassignedPas = RouteOrderingService::orderByRoute(
-                        $unassignedPas,
-                        (float) $kpLatitude,
-                        (float) $kpLongitude,
-                        fn ($pa) => is_numeric($pa->latitude) && is_numeric($pa->longitude)
-                            ? ['lat' => (float) $pa->latitude, 'lng' => (float) $pa->longitude]
-                            : null
-                    );
-                }
-            }
         }
 
         return view('admin.assignment.index', compact(
             'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas', 'batchTotal',
-            'unassignedPas', 'unassignedTotal', 'search', 'sort',
-            'kabupaten', 'kecamatan', 'kelurahan',
-            'kabupatenOptions', 'kecamatanOptions', 'kelurahanOptions'
+            'unassignedPas', 'unassignedTotal', 'search'
         ));
     }
 
@@ -154,25 +116,31 @@ class AssignmentController extends Controller
             ->when($excludePaIds !== [], fn ($query) => $query->whereNotIn('id', $excludePaIds));
     }
 
-    private function applyUnassignedFilters(Builder $query, string $search, string $kabupaten, string $kecamatan, string $kelurahan): Builder
+    private function applyUnassignedSearch(Builder $query, string $search): Builder
     {
-        if ($search !== '') {
-            $query->where(function ($query) use ($search) {
-                $query->where('pa_number', 'like', "%{$search}%")
-                    ->orWhere('customer_id', 'like', "%{$search}%")
-                    ->orWhere('customer_name', 'like', "%{$search}%")
-                    ->orWhere('wilayah', 'like', "%{$search}%")
-                    ->orWhere('kecamatan', 'like', "%{$search}%")
-                    ->orWhere('kelurahan', 'like', "%{$search}%")
-                    ->orWhereHas('region', function ($regionQuery) use ($search) {
-                        $regionQuery->where('kabupaten_kota', 'like', "%{$search}%")
-                            ->orWhere('kecamatan', 'like', "%{$search}%")
-                            ->orWhere('kelurahan', 'like', "%{$search}%");
+        $terms = collect(preg_split('/[\s,]+/u', $search) ?: [])
+            ->map(fn ($term) => trim((string) $term))
+            ->filter()
+            ->values();
+
+        foreach ($terms as $term) {
+            $like = '%' . str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], $term) . '%';
+            $query->where(function ($query) use ($like) {
+                $query->where('pa_number', 'like', $like)
+                    ->orWhere('customer_id', 'like', $like)
+                    ->orWhere('customer_name', 'like', $like)
+                    ->orWhere('wilayah', 'like', $like)
+                    ->orWhere('kecamatan', 'like', $like)
+                    ->orWhere('kelurahan', 'like', $like)
+                    ->orWhereHas('region', function ($regionQuery) use ($like) {
+                        $regionQuery->where('kabupaten_kota', 'like', $like)
+                            ->orWhere('kecamatan', 'like', $like)
+                            ->orWhere('kelurahan', 'like', $like);
                     });
             });
         }
 
-        return $query->wilayahParts($kabupaten, $kecamatan, $kelurahan);
+        return $query;
     }
 
     /**
@@ -344,10 +312,6 @@ class AssignmentController extends Controller
             'pa_ids.*' => ['required', 'integer', 'exists:pa_orders,id'],
             'select_all_filtered' => ['nullable', 'boolean'],
             'q' => ['nullable', 'string', 'max:255'],
-            'kabupaten' => ['nullable', 'string', 'max:255'],
-            'kecamatan' => ['nullable', 'string', 'max:255'],
-            'kelurahan' => ['nullable', 'string', 'max:255'],
-            'sort' => ['nullable', 'in:tertua,rute'],
         ]);
 
         $office = KantorPerwakilan::findOrFail($data['kantor_perwakilan_id']);
@@ -361,13 +325,7 @@ class AssignmentController extends Controller
 
         if (! empty($data['select_all_filtered'])) {
             $filteredQuery = $this->unassignedQuery($office, $paIds);
-            $this->applyUnassignedFilters(
-                $filteredQuery,
-                trim((string) ($data['q'] ?? '')),
-                trim((string) ($data['kabupaten'] ?? '')),
-                trim((string) ($data['kecamatan'] ?? '')),
-                trim((string) ($data['kelurahan'] ?? ''))
-            );
+            $this->applyUnassignedSearch($filteredQuery, trim((string) ($data['q'] ?? '')));
             $requestedIds = array_values(array_unique(array_merge(
                 $requestedIds,
                 $filteredQuery->pluck('id')->map(fn ($id) => (int) $id)->all()
@@ -376,7 +334,7 @@ class AssignmentController extends Controller
 
         if ($requestedIds === []) {
             return back()->withErrors([
-                'pa_ids' => 'Centang minimal satu PA, atau pilih semua hasil filter.',
+                'pa_ids' => 'Centang minimal satu PA, atau pilih semua hasil pencarian.',
             ]);
         }
 
@@ -409,10 +367,6 @@ class AssignmentController extends Controller
             ->route('admin.assignments.index', array_filter([
                 'kantor_perwakilan_id' => $office->id,
                 'q' => $data['q'] ?? null,
-                'kabupaten' => $data['kabupaten'] ?? null,
-                'kecamatan' => $data['kecamatan'] ?? null,
-                'kelurahan' => $data['kelurahan'] ?? null,
-                'sort' => ($data['sort'] ?? 'tertua') !== 'tertua' ? $data['sort'] : null,
             ], fn ($value) => filled($value)))
             ->with('status', $message);
     }
@@ -456,18 +410,15 @@ class AssignmentController extends Controller
         $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids']));
         session()->forget('assignment_batch');
 
-        // Satu reminder per petugas, bukan satu per PA — penting saat
-        // select all memasukkan ribuan PA ke batch.
+        // Satu reminder per petugas berisi daftar detail semua PA yang
+        // baru dibagikan ke petugas itu.
         foreach ($officers as $officer) {
-            $assignedToOfficer = (int) ($result['officer_counts'][$officer->id] ?? 0);
+            $assignedPaOrders = $result['officer_pa_orders'][$officer->id] ?? [];
+            $assignedToOfficer = count($assignedPaOrders);
             if ($assignedToOfficer < 1) {
                 continue;
             }
-            $message = app(WhatsappReminderService::class)->buildDefaultMessage(
-                $officer,
-                $office->nama,
-                $assignedToOfficer
-            );
+            $message = app(WhatsappReminderService::class)->buildPaListMessage($assignedPaOrders);
             app(WhatsappReminderService::class)->send($officer, $message, $office->nama, $assignedToOfficer);
         }
 
@@ -492,12 +443,14 @@ class AssignmentController extends Controller
         $officerIds = $officers->pluck('id')->values();
         $officerIndex = 0;
         $officerCounts = [];
+        $officerPaOrders = [];
 
         foreach ($candidates as $pa) {
             $officerId = $officerIds[$officerIndex % $officerIds->count()];
             $officerIndex++;
             $this->assignOnePa($pa, $officerId);
             $officerCounts[$officerId] = ($officerCounts[$officerId] ?? 0) + 1;
+            $officerPaOrders[$officerId][] = $pa;
             $totalAssigned++;
         }
 
@@ -505,6 +458,7 @@ class AssignmentController extends Controller
             'assigned' => $totalAssigned,
             'officers_count' => $officers->count(),
             'officer_counts' => $officerCounts,
+            'officer_pa_orders' => $officerPaOrders,
             'skipped' => count($paIds) - $totalAssigned,
         ];
     }
@@ -584,10 +538,13 @@ class AssignmentController extends Controller
             ? Region::findOrFail($request->integer('region_id'))
             : $officer->region;
 
-        $target = max(0, (int) $request->input('target_per_officer', $officer->daily_target ?? 20));
         $areaName = $office?->nama ?? $region?->kabupaten_kota;
-        $message = $whatsappReminderService->buildDefaultMessage($officer, $areaName, $target);
-        $waUrl = $whatsappReminderService->send($officer, $message, $areaName, $target);
+        $activePaOrders = $whatsappReminderService->officerActivePaOrders($officer, $office);
+        if ($activePaOrders->isEmpty()) {
+            return redirect()->back()->with('error', 'Petugas ini belum punya PA aktif untuk dikirim sebagai reminder WhatsApp.');
+        }
+        $message = $whatsappReminderService->buildPaListMessage($activePaOrders);
+        $waUrl = $whatsappReminderService->send($officer, $message, $areaName, $activePaOrders->count());
 
         if ($waUrl) {
             return redirect()->back()->with('status', 'Reminder WhatsApp dikirim ke ' . $officer->name . '.');

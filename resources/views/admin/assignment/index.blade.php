@@ -100,7 +100,8 @@
 								</label>
 															</div>
 							<div class="mt-3 flex flex-wrap gap-2">
-								<button type="button" data-copy-message="📢 Tugas Deaktivasi Hari Ini\nHalo {{ $officer->name }}, ada tugas PA baru untukmu.\nSilakan akses sistem PLN ICON PLUS untuk proses deaktivasi layanan ICONNET.\nWilayah: {{ $selectedKantorPerwakilan?->nama ?? '-' }}\nLink: {{ url('/my/tasks') }}" class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">Salin pesan WhatsApp</button>
+								@php($waMessage = app(\App\Services\WhatsappReminderService::class)->buildPaListMessage($officer->currentPaOrders))
+								<button type="button" data-copy-message="{{ $waMessage }}" @disabled($waMessage === '') class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Salin pesan WhatsApp</button>
 								<form method="POST" action="{{ route('admin.assignments.remind', $officer) }}" class="inline-block">
 									@csrf
 									<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
@@ -161,44 +162,18 @@
 				</div>
 				<span class="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-600">{{ $unassignedTotal }} PA</span>
 			</div>
-			<form method="GET" action="{{ route('admin.assignments.index') }}" class="mb-4 grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-4">
+			<form method="GET" action="{{ route('admin.assignments.index') }}" class="mb-4 flex flex-col gap-2 sm:flex-row">
 				<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
-				<input type="search" name="q" value="{{ $search }}" placeholder="Cari No PA / ID Pelanggan / Nama..." class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 md:col-span-2">
-				<select name="sort" onchange="this.form.submit()" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-					<option value="tertua" @selected($sort === 'tertua')>PA tertua</option>
-					<option value="rute" @selected($sort === 'rute')>Rute terdekat</option>
-				</select>
+				<input type="search" name="q" value="{{ $search }}" placeholder="Cari No PA / ID Pelanggan / Nama / Kabupaten / Kecamatan / Kelurahan..." class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 				<div class="flex gap-2">
-					<button class="flex-1 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800">Cari</button>
-					@if ($search !== '' || $kabupaten !== '' || $kecamatan !== '' || $kelurahan !== '' || $sort !== 'tertua')
+					<button class="flex-1 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 sm:flex-none">Cari</button>
+					@if ($search !== '')
 						<a href="{{ route('admin.assignments.index', ['kantor_perwakilan_id' => $selectedKantorPerwakilan->id]) }}" class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Reset</a>
 					@endif
 				</div>
-				<label class="block text-xs font-semibold text-slate-600">Kabupaten
-					<input type="search" name="kabupaten" value="{{ $kabupaten }}" list="kabupaten-options" autocomplete="off" placeholder="Ketik/cari kabupaten" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-				</label>
-				<label class="block text-xs font-semibold text-slate-600">Kecamatan
-					<input type="search" name="kecamatan" value="{{ $kecamatan }}" list="kecamatan-options" autocomplete="off" placeholder="Ketik/cari kecamatan" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-				</label>
-				<label class="block text-xs font-semibold text-slate-600">Kelurahan
-					<input type="search" name="kelurahan" value="{{ $kelurahan }}" list="kelurahan-options" autocomplete="off" placeholder="Ketik/cari kelurahan" class="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-				</label>
-				<p class="self-end text-xs text-slate-400">Filter wilayah bisa diketik sebagian, atau dipilih dari saran yang muncul.</p>
-				<datalist id="kabupaten-options">
-					@foreach ($kabupatenOptions as $option)<option value="{{ $option }}"></option>@endforeach
-				</datalist>
-				<datalist id="kecamatan-options">
-					@foreach ($kecamatanOptions as $option)<option value="{{ $option }}"></option>@endforeach
-				</datalist>
-				<datalist id="kelurahan-options">
-					@foreach ($kelurahanOptions as $option)<option value="{{ $option }}"></option>@endforeach
-				</datalist>
 			</form>
-			@if ($sort === 'rute')
-				<p class="mb-4 text-xs text-slate-400">Diurutkan sebagai rute: berangkat dari kantor KP, lalu ke PA terdekat berikutnya — supaya alamat yang dikunjungi berurutan dan berdekatan.</p>
-			@endif
 			@if ($unassignedPas->isEmpty())
-				<p class="text-sm text-slate-400">Tidak ada PA yang belum ditugaskan di KP ini untuk filter yang dipilih.</p>
+				<p class="text-sm text-slate-400">Tidak ada PA yang belum ditugaskan di KP ini untuk pencarian yang dipilih.</p>
 			@else
 				<div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
 					<label class="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
@@ -217,13 +192,7 @@
 									<span class="block truncate text-xs text-slate-400">{{ $pa->wilayah_display ?? '-' }} · {{ $pa->customer_id ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</span>
 								</span>
 							</label>
-							<span class="shrink-0 text-xs font-semibold text-slate-500">
-									@if ($sort === 'rute')
-										{{ $pa->jarak_km !== null ? '±' . number_format($pa->jarak_km, 1, ',', '.') . ' km ' . (($pa->jarak_dari_awal ?? false) ? 'dari KP' : 'dari PA sebelumnya') : 'Tanpa koordinat' }}
-									@else
-										{{ $pa->aging }} hari
-									@endif
-								</span>
+								<span class="shrink-0 text-xs font-semibold text-slate-500">{{ $pa->aging }} hari</span>
 						</div>
 					@endforeach
 				</div>
@@ -234,15 +203,11 @@
 					@csrf
 					<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
 					<input type="hidden" name="q" value="{{ $search }}">
-					<input type="hidden" name="kabupaten" value="{{ $kabupaten }}">
-					<input type="hidden" name="kecamatan" value="{{ $kecamatan }}">
-					<input type="hidden" name="kelurahan" value="{{ $kelurahan }}">
-					<input type="hidden" name="sort" value="{{ $sort }}">
 					<div class="space-y-2">
 						<p class="text-sm text-sky-800">PA yang dicentang akan masuk ke batch dan siap dibagikan saat Generate Tugas.</p>
 						<label class="flex cursor-pointer items-center gap-2 text-sm font-bold text-sky-900">
 							<input type="checkbox" name="select_all_filtered" value="1" class="h-4 w-4 rounded border-sky-300 text-sky-600 focus:ring-sky-500">
-							Pilih semua hasil filter ({{ number_format($unassignedTotal) }} PA)
+							Pilih semua hasil pencarian ({{ number_format($unassignedTotal) }} PA)
 						</label>
 					</div>
 					<button class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Tambah ke Batch</button>

@@ -308,7 +308,7 @@ class BlueprintQcChecklistTest extends TestCase
         $this->assertTrue($paOrder->fresh()->qc_checklist['sn_ont']);
     }
 
-    public function test_qc_index_separates_ready_kendala_and_reviewed_pa_without_loading_evidence(): void
+    public function test_qc_index_separates_ready_kendala_revisi_and_reviewed_pa_without_loading_evidence(): void
     {
         $admin = User::factory()->create([
             'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
@@ -340,11 +340,17 @@ class BlueprintQcChecklistTest extends TestCase
             'current_status' => PaOrder::QC_STATUS_REJECTED,
             'qc_status' => PaOrder::QC_STATUS_REJECTED,
         ]);
+        $revisiBerjalan = PaOrder::factory()->create([
+            'pa_number' => 'PA-QC-LIST-REVISI-BERJALAN',
+            'current_status' => PaOrder::STATUS_ON_PROGRESS,
+            'qc_status' => PaOrder::QC_STATUS_REJECTED,
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.qc.index'))
             ->assertOk()
             ->assertSee('Siap QC')
+            ->assertSee('Revisi QC')
             ->assertSee('PA-QC-LIST-READY')
             ->assertDontSee('PA-QC-LIST-KENDALA')
             ->assertDontSee('PA-QC-LIST-PASSED')
@@ -362,10 +368,19 @@ class BlueprintQcChecklistTest extends TestCase
             ->assertDontSee('PA-QC-LIST-READY');
 
         $this->actingAs($admin)
+            ->get(route('admin.qc.index', ['filter' => 'revisi']))
+            ->assertOk()
+            ->assertSee('PA-QC-LIST-REJECTED')
+            ->assertSee('PA-QC-LIST-REVISI-BERJALAN')
+            ->assertDontSee('PA-QC-LIST-PASSED')
+            ->assertSee('Lihat Revisi');
+
+        $this->actingAs($admin)
             ->get(route('admin.qc.index', ['filter' => 'reviewed']))
             ->assertOk()
             ->assertSee('PA-QC-LIST-PASSED')
-            ->assertSee('PA-QC-LIST-REJECTED');
+            ->assertDontSee('PA-QC-LIST-REJECTED')
+            ->assertDontSee('PA-QC-LIST-REVISI-BERJALAN');
     }
 
     public function test_qc_index_paginates_with_allowed_page_sizes_and_keeps_filters(): void
