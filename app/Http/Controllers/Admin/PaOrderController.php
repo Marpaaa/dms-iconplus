@@ -6,11 +6,8 @@ use App\Jobs\GeocodePaAddress;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CorrectPaRequest;
 use App\Models\KantorPerwakilan;
-use App\Models\Officer;
 use App\Models\PaOrder;
-use App\Models\Region;
 use App\Services\AuditLogger;
-use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\Http\UploadedFile;
@@ -24,7 +21,6 @@ class PaOrderController extends Controller
     public function index(Request $request)
     {
         $this->authorize('viewAny', PaOrder::class);
-        $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $query = PaOrder::with(['region', 'currentOfficer'])
             ->when($request->filled('search'), function ($query) use ($request) {
@@ -34,67 +30,41 @@ class PaOrderController extends Controller
                     $query->where('pa_number', 'like', "%{$search}%")
                         ->orWhere('customer_id', 'like', "%{$search}%")
                         ->orWhere('customer_name', 'like', "%{$search}%")
+                        ->orWhere('id_pln', 'like', "%{$search}%")
                         ->orWhere('wilayah', 'like', "%{$search}%")
                         ->orWhere('kecamatan', 'like', "%{$search}%")
-                        ->orWhere('kelurahan', 'like', "%{$search}%");
+                        ->orWhere('kelurahan', 'like', "%{$search}%")
+                        ->orWhereHas('region', function ($regionQuery) use ($search) {
+                            $regionQuery->where('kabupaten_kota', 'like', "%{$search}%")
+                                ->orWhere('kecamatan', 'like', "%{$search}%")
+                                ->orWhere('kelurahan', 'like', "%{$search}%");
+                        });
                 });
             })
             ->when($request->filled('status'), fn ($query) => $query->where('current_status', $request->input('status')))
-            ->when($request->filled('geocode_status'), fn ($query) => $query->where('geocode_status', $request->input('geocode_status')))
-            ->wilayahParts(
-                $request->input('kabupaten', $request->input('wilayah')),
-                $request->input('kecamatan'),
-                $request->input('kelurahan')
-            )
             ->when($request->filled('kantor_perwakilan_id'), fn ($query) => $query->where('kantor_perwakilan_id', $request->integer('kantor_perwakilan_id')))
-            ->when($request->filled('officer_id'), fn ($query) => $query->where('current_officer_id', $request->integer('officer_id')))
             ->when($request->filled('pa_date'), fn ($query) => $query->whereDate('pa_date', $request->input('pa_date')))
             ->orderByDesc('pa_date')
             ->orderBy('pa_number');
 
         return view('admin.pa.index', [
-            'paOrders' => $query->paginate($perPage)->withQueryString(),
-            'perPage' => $perPage,
-            'kabupatenOptions' => $this->wilayahPartOptions('kabupaten'),
-            'kecamatanOptions' => $this->wilayahPartOptions('kecamatan'),
-            'kelurahanOptions' => $this->wilayahPartOptions('kelurahan'),
-            'officers' => Officer::query()->where('is_active', true)->orderBy('name')->get(),
+            'paOrders' => $query->paginate(25)->withQueryString(),
             'statuses' => [
                 PaOrder::STATUS_UNASSIGNED,
                 PaOrder::STATUS_ASSIGNED,
                 PaOrder::STATUS_ON_PROGRESS,
-                PaOrder::STATUS_DONE,
                 PaOrder::STATUS_KENDALA,
-            ],
-            'geocodeStatuses' => [
-                PaOrder::GEOCODE_STATUS_PENDING => 'Menunggu geocoding',
-                PaOrder::GEOCODE_STATUS_OK => 'Lokasi ditemukan',
-                PaOrder::GEOCODE_STATUS_FAILED => 'Perlu tindakan',
+                PaOrder::STATUS_CLOSE_ICRM,
+                PaOrder::STATUS_DONE,
+                PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+                PaOrder::QC_STATUS_PASSED,
+                PaOrder::QC_STATUS_REJECTED,
+                PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
+                PaOrder::BLUEPRINT_STATUS_BAST_VOID,
+                PaOrder::BLUEPRINT_STATUS_PAID,
             ],
             'kantorPerwakilans' => KantorPerwakilan::query()->orderBy('nama')->get(),
         ]);
-    }
-
-    /** Pilihan filter wilayah hasil pecahan "Kabupaten, Kecamatan, Kelurahan". */
-    private function wilayahPartOptions(string $part)
-    {
-        $options = collect();
-        PaOrder::query()
-            ->select(['wilayah', 'kecamatan', 'kelurahan'])
-            ->distinct()
-            ->get()
-            ->each(function (PaOrder $paOrder) use ($options, $part) {
-                $value = PaOrder::parseWilayahParts($paOrder->wilayah, $paOrder->kecamatan, $paOrder->kelurahan)[$part] ?? null;
-                if (filled($value)) {
-                    $options->push(trim((string) $value));
-                }
-            });
-
-        $regionColumn = $part === 'kabupaten' ? 'kabupaten_kota' : $part;
-        Region::query()->whereNotNull($regionColumn)->distinct()->pluck($regionColumn)
-            ->each(fn ($value) => filled($value) && trim((string) $value) !== '-' ? $options->push(trim((string) $value)) : null);
-
-        return $options->unique(fn ($value) => mb_strtolower($value))->sort()->values();
     }
 
     public function show(PaOrder $paOrder)

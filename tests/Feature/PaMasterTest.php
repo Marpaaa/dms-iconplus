@@ -36,12 +36,16 @@ class PaMasterTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.pa.index', ['search' => 'PA-FILTER-001', 'per_page' => 50]))
+            ->get(route('admin.pa.index', ['search' => 'Pelanggan Filter']))
             ->assertOk()
-            ->assertViewHas('perPage', 50)
-            ->assertViewHas('paOrders', fn ($paOrders) => $paOrders->perPage() === 50)
+            ->assertSee('Nama Pelanggan')
+            ->assertSee('Pelanggan Filter')
             ->assertSee('PA-FILTER-001')
-            ->assertDontSee('PA-OTHER-001');
+            ->assertDontSee('PA-OTHER-001')
+            ->assertDontSee('Semua status lokasi')
+            ->assertDontSee('Semua petugas')
+            ->assertDontSee('per halaman')
+            ->assertDontSee('master-kabupaten-options');
 
         $this->actingAs($admin)
             ->get(route('admin.pa.show', $paOrder))
@@ -50,7 +54,7 @@ class PaMasterTest extends TestCase
             ->assertSee('ASSIGNED');
     }
 
-    public function test_admin_can_filter_pa_by_manual_wilayah_and_kp(): void
+    public function test_admin_can_search_pa_by_wilayah_and_filter_by_kp(): void
     {
         $admin = $this->userWithRole('admin');
         $kpBandung = \App\Models\KantorPerwakilan::create(['kode' => 'BDG', 'nama' => 'KP Bandung']);
@@ -79,17 +83,17 @@ class PaMasterTest extends TestCase
             'region_id' => null,
         ]);
 
-        // Filter wilayah manual: PA baru ketemu.
+        // Search bar: wilayah manual PA baru ketemu.
         $this->actingAs($admin)
-            ->get(route('admin.pa.index', ['wilayah' => 'Kota Bandung']))
+            ->get(route('admin.pa.index', ['search' => 'Kota Bandung']))
             ->assertOk()
             ->assertSee('PA-FILTER-WILAYAH')
             ->assertDontSee('PA-FILTER-LAMA')
             ->assertDontSee('PA-FILTER-LAIN');
 
-        // Filter wilayah: PA lama ketemu lewat kabupaten_kota region-nya.
+        // Search bar: PA lama ketemu lewat kabupaten_kota region-nya.
         $this->actingAs($admin)
-            ->get(route('admin.pa.index', ['wilayah' => 'Kab. Garut']))
+            ->get(route('admin.pa.index', ['search' => 'Kab. Garut']))
             ->assertOk()
             ->assertSee('PA-FILTER-LAMA')
             ->assertDontSee('PA-FILTER-WILAYAH')
@@ -214,7 +218,7 @@ class PaMasterTest extends TestCase
             'longitude' => 106.55,
         ]);
         $this->actingAs($admin)
-            ->get(route('admin.pa.index', ['kabupaten' => 'Sukabumi', 'kecamatan' => 'Simpenan', 'kelurahan' => 'Cidadap']))
+            ->get(route('admin.pa.index', ['search' => 'Cidadap']))
             ->assertOk()
             ->assertSee('PA-WILAYAH-GABUNG')
             ->assertSee('Sukabumi')

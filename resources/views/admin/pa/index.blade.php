@@ -149,41 +149,18 @@
 			</section>
 		</div>
 	@endcan
-	<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-7">
-		<input name="search" value="{{ request('search') }}" placeholder="Cari nomor PA, pelanggan, atau ID" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white">
+	<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-5">
+		<input name="search" value="{{ request('search') }}" placeholder="Cari No PA, ID/nama pelanggan, kabupaten, kecamatan, kelurahan" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white xl:col-span-2">
 		<select name="status" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua status</option>
 			@foreach ($statuses as $status)
 				<option value="{{ $status }}" @selected(request('status') === $status)>{{ str_replace('_', ' ', $status) }}</option>
 			@endforeach
 		</select>
-		<select name="geocode_status" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-			<option value="">Semua status lokasi</option>
-			@foreach ($geocodeStatuses as $status => $label)
-				<option value="{{ $status }}" @selected(request('geocode_status') === $status)>{{ $label }}</option>
-			@endforeach
-		</select>
-		<input type="search" name="kabupaten" value="{{ request('kabupaten', request('wilayah')) }}" list="master-kabupaten-options" autocomplete="off" placeholder="Kabupaten" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-		<input type="search" name="kecamatan" value="{{ request('kecamatan') }}" list="master-kecamatan-options" autocomplete="off" placeholder="Kecamatan" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-		<input type="search" name="kelurahan" value="{{ request('kelurahan') }}" list="master-kelurahan-options" autocomplete="off" placeholder="Kelurahan" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-		<datalist id="master-kabupaten-options">@foreach ($kabupatenOptions as $option)<option value="{{ $option }}"></option>@endforeach</datalist>
-		<datalist id="master-kecamatan-options">@foreach ($kecamatanOptions as $option)<option value="{{ $option }}"></option>@endforeach</datalist>
-		<datalist id="master-kelurahan-options">@foreach ($kelurahanOptions as $option)<option value="{{ $option }}"></option>@endforeach</datalist>
 		<select name="kantor_perwakilan_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua KP</option>
 			@foreach ($kantorPerwakilans as $kantor)
 				<option value="{{ $kantor->id }}" @selected((string) request('kantor_perwakilan_id') === (string) $kantor->id)>{{ $kantor->nama }}</option>
-			@endforeach
-		</select>
-		<select name="officer_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-			<option value="">Semua petugas</option>
-			@foreach ($officers as $officer)
-				<option value="{{ $officer->id }}" @selected((string) request('officer_id') === (string) $officer->id)>{{ $officer->name }}</option>
-			@endforeach
-		</select>
-		<select name="per_page" aria-label="Jumlah data per halaman" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-			@foreach(\App\Support\PaginationOptions::PAGE_SIZES as $option)
-				<option value="{{ $option }}" @selected($perPage === $option)>{{ $option }} per halaman</option>
 			@endforeach
 		</select>
 		<div class="flex gap-2">
@@ -199,6 +176,7 @@
 					<tr>
 						<th class="px-5 py-3 font-medium">No PA</th>
 						<th class="px-5 py-3 font-medium">ID Pelanggan</th>
+						<th class="px-5 py-3 font-medium">Nama Pelanggan</th>
 						<th class="px-5 py-3 font-medium">ID PLN</th>
 						<th class="px-5 py-3 font-medium">Kabupaten</th>
 						<th class="px-5 py-3 font-medium">Kecamatan</th>
@@ -215,9 +193,9 @@
 						<tr class="hover:bg-slate-50/70">
 							<td class="px-5 py-4">
 								<p class="font-semibold text-slate-800">{{ $paOrder->pa_number }}</p>
-								<p class="mt-1 text-xs text-slate-400">{{ $paOrder->customer_name }}</p>
 							</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
+						<td class="px-5 py-4 font-medium text-slate-700">{{ $paOrder->customer_name ?: '-' }}</td>
 							<td class="px-5 py-4 font-mono text-sm text-slate-700">{{ $paOrder->id_pln ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->kabupaten_display ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->kecamatan_display ?? '-' }}</td>
@@ -241,7 +219,7 @@
 							<td class="px-5 py-4 text-right"><a href="{{ route('admin.pa.show', $paOrder) }}" class="inline-flex items-center rounded-lg bg-sky-50 px-2.5 py-1.5 text-sm font-semibold text-sky-700 hover:bg-sky-100">Detail</a></td>
 						</tr>
 					@empty
-						<tr><td colspan="11" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
+						<tr><td colspan="12" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
 					@endforelse
 				</tbody>
 			</table>
