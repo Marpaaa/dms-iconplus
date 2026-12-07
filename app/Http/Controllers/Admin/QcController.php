@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\Alignment;
 use PhpOffice\PhpSpreadsheet\Style\Fill;
@@ -157,7 +158,7 @@ class QcController extends Controller
         $sheet->setTitle('Export QC');
 
         $headers = array_merge(['No PA', 'ID Pelanggan', 'Nama Pelanggan'], array_values($sections));
-        $lastColumn = $sheet->getCellByColumnAndRow(count($headers), 1)->getColumn();
+        $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
 
         $sheet->mergeCells('A1:' . $lastColumn . '1');
         $sheet->setCellValue('A1', 'Export Data QC — ' . $officer->name);
@@ -179,15 +180,15 @@ class QcController extends Controller
         $sheet->getColumnDimension('B')->setWidth(22);
         $sheet->getColumnDimension('C')->setWidth(30);
         for ($column = 4; $column <= count($headers); $column++) {
-            $sheet->getColumnDimensionByColumn($column)->setWidth(21);
+            $sheet->getColumnDimension(Coordinate::stringFromColumnIndex($column))->setWidth(21);
         }
 
         $tempPaths = [];
         $row = 5;
         foreach ($paOrders as $paOrder) {
-            $sheet->setCellValueByColumnAndRow(1, $row, $paOrder->pa_number);
-            $sheet->setCellValueByColumnAndRow(2, $row, $paOrder->customer_id ?: '-');
-            $sheet->setCellValueByColumnAndRow(3, $row, $paOrder->customer_name ?: '-');
+            $sheet->setCellValue('A' . $row, $paOrder->pa_number);
+            $sheet->setCellValue('B' . $row, $paOrder->customer_id ?: '-');
+            $sheet->setCellValue('C' . $row, $paOrder->customer_name ?: '-');
             $sheet->getStyle('A' . $row . ':C' . $row)->getAlignment()
                 ->setVertical(Alignment::VERTICAL_CENTER)
                 ->setWrapText(true);
@@ -196,7 +197,7 @@ class QcController extends Controller
             $latestEvidence = $paOrder->evidences->groupBy('type')->map(fn ($items) => $items->first());
             $column = 4;
             foreach (array_keys($sections) as $type) {
-                $cell = $sheet->getCellByColumnAndRow($column, $row)->getCoordinate();
+                $cell = Coordinate::stringFromColumnIndex($column) . $row;
                 $evidence = $latestEvidence->get($type);
 
                 if (! $evidence) {
