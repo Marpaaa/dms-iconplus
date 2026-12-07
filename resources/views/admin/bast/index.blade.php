@@ -13,7 +13,7 @@
         <div>
             <span class="page-kicker">BAST</span>
             <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Dokumen Serah Terima</h2>
-            <p class="mt-1 text-sm text-slate-500">Generate dokumen serah terima untuk PA yang sudah lolos QC.</p>
+            <p class="mt-1 text-sm text-slate-500">Pilih KP dan petugas, lalu semua PA lolos QC yang diambil petugas itu dibuatkan satu batch BAST.</p>
         </div>
     </div>
 
@@ -40,6 +40,7 @@
                                 <div>
                                     <div class="font-semibold text-slate-800">{{ $document->nomor_bast }}</div>
                                     <div class="mt-1 text-xs text-slate-500">{{ $document->kantorPerwakilan?->kode ?? 'KP lama' }} · {{ $document->kantorPerwakilan?->nama ?? $document->region?->kabupaten_kota ?? '-' }} · {{ $document->tanggal }}</div>
+                                    <div class="mt-1 text-xs font-semibold text-slate-600">Petugas: {{ $document->items->first()?->paOrder?->currentOfficer?->name ?? '-' }}</div>
                                 </div>
                                 <span class="rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 {{ $document->status === 'VOID' ? 'bg-rose-100 text-rose-700 ring-rose-200' : 'bg-sky-100 text-sky-700 ring-sky-200' }}">{{ $document->status }}</span>
                             </div>
@@ -72,17 +73,26 @@
 
         <section class="page-panel p-5">
             <h2 class="text-lg font-bold text-slate-900">Buat BAST Baru</h2>
-            <form method="GET" action="{{ route('admin.bast.index') }}" class="mt-4 flex items-end gap-2">
+            <form method="GET" action="{{ route('admin.bast.index') }}" class="mt-4 grid gap-3 sm:grid-cols-2">
                 <div>
                     <label class="mb-1 block text-sm font-medium text-slate-700">Kantor Perwakilan</label>
-                    <select name="kantor_perwakilan_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700" required @disabled($kantorPerwakilan->isEmpty())>
+                    <select name="kantor_perwakilan_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700" required @disabled($kantorPerwakilan->isEmpty()) onchange="this.form.officer_id.value=''; this.form.submit()">
                         <option value="">Pilih KP</option>
                         @foreach($kantorPerwakilan as $kp)
                             <option value="{{ $kp->id }}" @selected($selectedKantorPerwakilan?->id === $kp->id)>{{ $kp->kode ?: 'Kode belum diatur' }} · {{ $kp->nama }}</option>
                         @endforeach
                     </select>
                 </div>
-                <button type="submit" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50">Tampilkan PA</button>
+                <div>
+                    <label class="mb-1 block text-sm font-medium text-slate-700">Petugas</label>
+                    <select name="officer_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700" @disabled(! $selectedKantorPerwakilan) onchange="this.form.submit()">
+                        <option value="">Pilih petugas</option>
+                        @foreach($officers as $officer)
+                            <option value="{{ $officer->id }}" @selected($selectedOfficer?->id === $officer->id)>{{ $officer->name }}{{ $officer->employee_code ? ' · ' . $officer->employee_code : '' }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button type="submit" class="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 sm:col-span-2">Tampilkan PA Petugas</button>
             </form>
 
             @if($kantorPerwakilan->isEmpty())
@@ -93,24 +103,31 @@
                 </div>
             @endif
 
-            @if($selectedKantorPerwakilan)
+            @if($selectedKantorPerwakilan && $selectedOfficer)
                 <form method="POST" action="{{ route('admin.bast.generate') }}" class="mt-4 space-y-4">
                     @csrf
                     <input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
-                    <p class="text-xs text-slate-500">Nomor BAST menggunakan kode {{ $selectedKantorPerwakilan->kode ?: 'KP belum dikonfigurasi' }}.</p>
+                    <input type="hidden" name="officer_id" value="{{ $selectedOfficer->id }}">
+                    <p class="text-xs text-slate-500">Batch BAST untuk <span class="font-bold text-slate-700">{{ $selectedOfficer->name }}</span> · {{ $paOrders->count() }} PA lolos QC · nomor BAST memakai kode {{ $selectedKantorPerwakilan->kode ?: 'KP belum dikonfigurasi' }}.</p>
                 <div>
-                    <label class="mb-1 block text-sm font-medium text-slate-700">PA yang lolos QC</label>
-                    <div class="space-y-2">
+                    <label class="mb-1 block text-sm font-medium text-slate-700">Semua PA yang diambil {{ $selectedOfficer->name }} dan lolos QC</label>
+                    @if($paOrders->isNotEmpty())
+                        <label class="mb-2 flex cursor-pointer items-center gap-2 rounded-xl bg-sky-50 px-3 py-2.5 text-sm font-bold text-sky-900">
+                            <input type="checkbox" id="bast-select-all" checked class="h-4 w-4 rounded border-sky-300 text-sky-600">
+                            Pilih semua PA petugas ini ({{ $paOrders->count() }} PA)
+                        </label>
+                    @endif
+                    <div class="max-h-96 space-y-2 overflow-y-auto">
                         @forelse($paOrders as $paOrder)
                             <label class="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-                                <input type="checkbox" name="pa_ids[]" value="{{ $paOrder->id }}" class="h-4 w-4 rounded border-slate-300 text-sky-600">
+                                <input type="checkbox" name="pa_ids[]" value="{{ $paOrder->id }}" checked class="bast-pa-checkbox h-4 w-4 rounded border-slate-300 text-sky-600">
                                 <span class="flex flex-col">
                                     <span class="font-semibold text-slate-800">{{ $paOrder->pa_number }}</span>
                                     <span class="text-xs text-slate-500">ID Pelanggan: {{ $paOrder->customer_id ?? '-' }} · Wilayah: {{ $paOrder->wilayah_display ?? '-' }}</span>
                                 </span>
                             </label>
                         @empty
-                            <p class="text-sm text-slate-500">Belum ada PA lolos QC yang tersedia untuk KP ini.</p>
+                            <p class="text-sm text-slate-500">Belum ada PA lolos QC yang tersedia untuk petugas ini.</p>
                         @endforelse
                     </div>
                 </div>
@@ -145,9 +162,27 @@
 
                 <button type="submit" class="w-full rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Generate BAST</button>
             </form>
+            @elseif($selectedKantorPerwakilan)
+                <p class="mt-4 text-sm text-slate-500">Pilih petugas untuk melihat semua PA lolos QC yang diambil petugas itu.</p>
             @else
-                <p class="mt-4 text-sm text-slate-500">Pilih KP untuk melihat PA yang tersedia dalam batch tersebut.</p>
+                <p class="mt-4 text-sm text-slate-500">Pilih KP lalu petugas untuk membuat batch BAST per petugas.</p>
             @endif
         </section>
     </div>
+    <script>
+        const bastSelectAll = document.getElementById('bast-select-all');
+        const bastCheckboxes = Array.from(document.querySelectorAll('.bast-pa-checkbox'));
+        const syncBastSelectAll = () => {
+            if (!bastSelectAll) return;
+            const selected = bastCheckboxes.filter((checkbox) => checkbox.checked).length;
+            bastSelectAll.checked = bastCheckboxes.length > 0 && selected === bastCheckboxes.length;
+            bastSelectAll.indeterminate = selected > 0 && selected < bastCheckboxes.length;
+        };
+        bastSelectAll?.addEventListener('change', () => {
+            bastCheckboxes.forEach((checkbox) => checkbox.checked = bastSelectAll.checked);
+            syncBastSelectAll();
+        });
+        bastCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', syncBastSelectAll));
+        syncBastSelectAll();
+    </script>
 @endsection

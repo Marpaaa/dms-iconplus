@@ -22,17 +22,17 @@ class BlueprintQcChecklistTest extends TestCase
         $this->assertSame(['A', 'B', 'C', 'D', 'E', 'F'], array_keys(PaOrder::blueprintQcCategories()));
         $this->assertArrayHasKey('sn_ont', $checklist);
         $this->assertSame('SN ONT terbaca', $checklist['sn_ont']);
-        $this->assertArrayHasKey('port_lock', $checklist);
+        $this->assertArrayNotHasKey('port_lock', $checklist);
+        $this->assertArrayNotHasKey('fat', $checklist);
+        $this->assertArrayNotHasKey('splitter', $checklist);
 
         $normalized = PaOrder::normalizeQcChecklist([
             'sn_ont' => true,
-            'port_lock' => '0',
-            'kabel' => '1',
+            'kabel' => '0',
         ]);
 
         $this->assertTrue($normalized['sn_ont']);
-        $this->assertFalse($normalized['port_lock']);
-        $this->assertTrue($normalized['kabel']);
+        $this->assertFalse($normalized['kabel']);
     }
 
     public function test_admin_can_submit_qc_checklist_and_reject_when_required_item_fails(): void
@@ -58,17 +58,17 @@ class BlueprintQcChecklistTest extends TestCase
             'qc_status' => null,
         ]);
         $reason = QcRejectReason::create([
-            'code' => 'port_lock_test',
-            'label' => 'Port lock belum sesuai',
+            'code' => 'kabel_test',
+            'label' => 'Kabel belum sesuai',
         ]);
 
         $response = $this->actingAs($admin)->post(route('admin.qc.review', $paOrder), [
             'decision' => 'reject',
-            'qc_note' => 'Port lock belum sesuai.',
+            'qc_note' => 'Kabel belum sesuai.',
             'reason_id' => $reason->id,
             'qc_checks' => array_merge(
                 array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
-                ['k3_awal' => false, 'sn_ont' => false, 'port_lock' => false],
+                ['k3_awal' => false, 'sn_ont' => false, 'kabel' => false],
             ),
         ]);
 
@@ -477,7 +477,7 @@ class BlueprintQcChecklistTest extends TestCase
             'qc_status' => PaOrder::QC_STATUS_PENDING,
         ]);
         $checks = array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true);
-        $checks['port_lock'] = false;
+        $checks['kabel'] = false;
 
         $this->actingAs($admin)
             ->from(route('admin.qc.index'))

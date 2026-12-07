@@ -42,7 +42,7 @@ class PaOrder extends Model
     protected $fillable = [
         'pa_number', 'customer_id', 'id_pln', 'id_pln_confirmed', 'customer_name', 'contact_phone', 'address',
         'latitude', 'longitude', 'geocode_status', 'geocode_error',
-        'region_id', 'wilayah', 'kecamatan', 'kelurahan', 'kantor_perwakilan_id', 'fat_point_id', 'splitter_id', 'port_number', 'pa_date',
+        'region_id', 'wilayah', 'kecamatan', 'kelurahan', 'kantor_perwakilan_id', 'pa_date',
         'current_status', 'current_officer_id', 'assigned_date', 'started_at',
         'completed_at', 'kendala_reason_id', 'notes', 'qc_status',
         'qc_reject_reason_id', 'qc_note', 'bast_document_id', 'payment_status',
@@ -172,10 +172,7 @@ class PaOrder extends Model
             'C' => [
                 'label' => 'Kabel dan jaringan',
                 'checks' => [
-                    'kabel' => 'Panjang kabel sesuai',
-                    'fat' => 'FAT sesuai dan terbukti foto',
-                    'splitter' => 'Splitter sesuai',
-                    'port_lock' => 'Port tersedia dan terkunci sesuai',
+                    'kabel' => 'Panjang kabel dan foto kabel/jaringan sesuai',
                 ],
             ],
             'D' => [
@@ -247,7 +244,7 @@ class PaOrder extends Model
             'k3_awal' => 'Foto K3 awal',
             'ont_depan' => 'Foto ONT tampak depan',
             'ont_belakang_sn' => 'Foto ONT belakang (SN)',
-            'fat_terdekat' => 'Foto FAT terdekat',
+            'fat_terdekat' => 'Foto kabel/jaringan',
             'k3_akhir' => 'Foto K3 akhir',
             'ba_pengambilan_perangkat' => 'BA Pengambilan Perangkat',
             'kwh_meter' => 'Foto KWH meter',
@@ -279,22 +276,150 @@ class PaOrder extends Model
     }
 
     /**
-     * Tampilan wilayah PA: teks manual di PA itu sendiri, fallback ke
-     * baris Region lama kalau teksnya kosong (data lama).
+     * Pecah teks wilayah menjadi kabupaten/kecamatan/kelurahan.
+     * Data lama/import sering menyimpan ketiganya dalam satu kolom,
+     * misalnya "Sukabumi, Simpenan, Cidadap". Kolom kecamatan dan
+     * kelurahan yang terisi eksplisit tetap menang atas hasil pecahan.
+     *
+     * @return array{kabupaten: ?string, kecamatan: ?string, kelurahan: ?string}
      */
+    public static function parseWilayahParts(?string $wilayah, ?string $kecamatan = null, ?string $kelurahan = null): array
+    {
+        $segments = collect(explode(',', (string) $wilayah))
+            ->map(fn ($segment) => trim($segment))
+            ->map(fn ($segment) => $segment === '-' ? '' : $segment)
+            ->filter()
+            ->values();
+
+        return [
+            'kabupaten' => $segments->get(0),
+            'kecamatan' => filled($kecamatan) ? trim((string) $kecamatan) : $segments->get(1),
+            'kelurahan' => filled($kelurahan)
+                ? trim((string) $kelurahan)
+                : ($segments->count() > 2 ? $segments->slice(2)->implode(', ') : null),
+        ];
+    }
+
+    /**
+     * Normalisasi input/import wilayah. Kalau kolom WILAYAH berisi
+     * "Kabupaten, Kecamatan, Kelurahan", ketiganya disimpan terpisah.
+     *
+     * @return array{wilayah: ?string, kecamatan: ?string, kelurahan: ?string}
+     */
+    public static function normalizeWilayahInput(?string $wilayah, ?string $kecamatan = null, ?string $kelurahan = null): array
+    {
+        $parts = self::parseWilayahParts($wilayah, $kecamatan, $kelurahan);
+
+        return [
+            'wilayah' => $parts['kabupaten'],
+            'kecamatan' => $parts['kecamatan'],
+            'kelurahan' => $parts['kelurahan'],
+        ];
+    }
+
+    /** @return array{kabupaten: ?string, kecamatan: ?string, kelurahan: ?string} */
+    public function wilayahParts(): array
+    {
+        $parts = self::parseWilayahParts($this->wilayah, $this->kecamatan, $this->kelurahan);
+
+        return [
+            'kabupaten' => $parts['kabupaten'] ?: $this->region?->kabupaten_kota,
+            'kecamatan' => $parts['kecamatan'] ?: $this->region?->kecamatan,
+            'kelurahan' => $parts['kelurahan'] ?: $this->region?->kelurahan,
+        ];
+    }
+
+    public function getKabupatenDisplayAttribute(): ?string
+    {
+        return $this->wilayahParts()['kabupaten'];
+    }
+
     public function getWilayahDisplayAttribute(): ?string
     {
-        return $this->wilayah ?: $this->region?->kabupaten_kota;
+        $parts = collect($this->wilayahParts())->filter()->unique()->values();
+
+        return $parts->isNotEmpty() ? $parts->implode(', ') : null;
     }
 
     public function getKecamatanDisplayAttribute(): ?string
     {
-        return $this->kecamatan ?: $this->region?->kecamatan;
+        return $this->wilayahParts()['kecamatan'];
     }
 
     public function getKelurahanDisplayAttribute(): ?string
     {
-        return $this->kelurahan ?: $this->region?->kelurahan;
+        return $this->wilayahParts()['kelurahan'];
+    }
+
+    /**
+     * Filter kabupaten/kecamatan/kelurahan yang memahami data lama:
+     * kolom terpisah, satu kolom wilayah berisi koma, maupun relasi
+     * Region lama. Nilai boleh nama lengkap dari datalist atau potongan
+     * teks yang diketik admin.
+     */
+    public function scopeWilayahParts($query, ?string $kabupaten = null, ?string $kecamatan = null, ?string $kelurahan = null)
+    {
+        $clean = fn (?string $value): string => trim(str_replace(['%', '_'], '', (string) $value));
+        $kabupaten = $clean($kabupaten);
+        $kecamatan = $clean($kecamatan);
+        $kelurahan = $clean($kelurahan);
+
+        if ($kabupaten !== '') {
+            $query->where(function ($query) use ($kabupaten) {
+                $query->where('wilayah', 'like', $kabupaten . '%')
+                    ->orWhere('wilayah', 'like', '%' . $kabupaten . ',%')
+                    ->orWhere(function ($query) use ($kabupaten) {
+                        $query->where('wilayah', 'like', '%' . $kabupaten)
+                            ->where('wilayah', 'not like', '%,%');
+                    })
+                    ->orWhere(function ($query) use ($kabupaten) {
+                        $query->whereNull('wilayah')
+                            ->whereHas('region', fn ($regionQuery) => $regionQuery
+                                ->where('kabupaten_kota', 'like', '%' . $kabupaten . '%'));
+                    });
+            });
+        }
+
+        if ($kecamatan !== '') {
+            $query->where(function ($query) use ($kecamatan) {
+                $query->where('kecamatan', 'like', '%' . $kecamatan . '%')
+                    ->orWhere(function ($query) use ($kecamatan) {
+                        $query->whereNull('kecamatan')
+                            ->where(function ($query) use ($kecamatan) {
+                                $query->where('wilayah', 'like', '%, %' . $kecamatan . '%,%')
+                                    ->orWhere('wilayah', 'like', '%, %' . $kecamatan);
+                            });
+                    })
+                    ->orWhere(function ($query) use ($kecamatan) {
+                        $query->whereNull('kecamatan')
+                            ->where(function ($query) {
+                                $query->whereNull('wilayah')->orWhere('wilayah', 'not like', '%,%');
+                            })
+                            ->whereHas('region', fn ($regionQuery) => $regionQuery
+                                ->where('kecamatan', 'like', '%' . $kecamatan . '%'));
+                    });
+            });
+        }
+
+        if ($kelurahan !== '') {
+            $query->where(function ($query) use ($kelurahan) {
+                $query->where('kelurahan', 'like', '%' . $kelurahan . '%')
+                    ->orWhere(function ($query) use ($kelurahan) {
+                        $query->whereNull('kelurahan')
+                            ->where('wilayah', 'like', '%, %, %' . $kelurahan . '%');
+                    })
+                    ->orWhere(function ($query) use ($kelurahan) {
+                        $query->whereNull('kelurahan')
+                            ->where(function ($query) {
+                                $query->whereNull('wilayah')->orWhere('wilayah', 'not like', '%,%,%');
+                            })
+                            ->whereHas('region', fn ($regionQuery) => $regionQuery
+                                ->where('kelurahan', 'like', '%' . $kelurahan . '%'));
+                    });
+            });
+        }
+
+        return $query;
     }
 
     public function region(): BelongsTo
@@ -315,16 +440,6 @@ class PaOrder extends Model
     public function kendalaReason(): BelongsTo
     {
         return $this->belongsTo(KendalaReason::class);
-    }
-
-    public function fatPoint(): BelongsTo
-    {
-        return $this->belongsTo(FatPoint::class);
-    }
-
-    public function splitter(): BelongsTo
-    {
-        return $this->belongsTo(Splitter::class);
     }
 
 

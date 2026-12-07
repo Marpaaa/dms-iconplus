@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\PaymentBatch;
 use App\Models\PaymentItem;
@@ -19,28 +20,24 @@ use Throwable;
 
 class PaymentController extends Controller
 {
+    public const AMOUNT_PER_PA = 40000;
+
     public function index(Request $request)
     {
         $filters = $this->dateFilters($request);
         $perPage = PaginationOptions::resolve($request->query('per_page'), 10);
-        $paOrders = PaOrder::with(['region', 'currentOfficer.user', 'bastDocument'])
-            ->where(function ($query) {
-                $query->whereNotNull('bast_document_id')
-                    ->orWhereNotNull('payment_status');
-            })
-            ->latest('updated_at')
-            ->get();
-        $eligiblePaOrders = PaOrder::with(['region', 'bastDocument'])
-            ->whereNotNull('bast_document_id')
-            ->where('current_status', '!=', PaOrder::BLUEPRINT_STATUS_BAST_VOID)
-            ->where(function ($query) {
-                $query->whereNull('payment_status')->orWhere('payment_status', '!=', 'PAID');
-            })
-            ->whereHas('bastDocument', fn ($query) => $query->where('status', 'FINAL'))
-            ->orderBy('pa_number')
-            ->get();
+        $officers = Officer::query()->where('is_active', true)->orderBy('name')->get();
+        $selectedOfficer = $officers->firstWhere('id', $request->integer('officer_id'));
+        $eligiblePaOrders = collect();
 
-        $batches = PaymentBatch::with(['creator', 'items.paOrder.region'])
+        if ($selectedOfficer) {
+            $eligiblePaOrders = $this->unpaidQcPassedQuery($selectedOfficer)
+                ->with(['region', 'currentOfficer'])
+                ->orderBy('pa_number')
+                ->get();
+        }
+
+        $batches = PaymentBatch::with(['creator', 'items.paOrder.currentOfficer'])
             ->withSum('items', 'amount')
             ->when($filters['from_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('payment_date', '>=', $date))
             ->when($filters['to_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('payment_date', '<=', $date))
@@ -64,9 +61,13 @@ class PaymentController extends Controller
             ->orderBy('payment_batches.method')
             ->get();
 
+        $amountPerPa = self::AMOUNT_PER_PA;
+
         return view('admin.payments.index', compact(
-            'paOrders',
+            'officers',
+            'selectedOfficer',
             'eligiblePaOrders',
+            'amountPerPa',
             'batches',
             'filters',
             'summary',
@@ -75,48 +76,52 @@ class PaymentController extends Controller
         ));
     }
 
+    /** PA lolos QC milik petugas yang belum pernah dibayar. */
+    private function unpaidQcPassedQuery(Officer $officer): Builder
+    {
+        return PaOrder::query()
+            ->where('current_officer_id', $officer->id)
+            ->where('qc_status', PaOrder::QC_STATUS_PASSED)
+            ->where(function ($query) {
+                $query->whereNull('payment_status')->orWhere('payment_status', '!=', 'PAID');
+            })
+            ->whereDoesntHave('paymentItems');
+    }
+
     public function storeBatch(Request $request)
     {
         $validated = $request->validate([
+            'officer_id' => ['required', 'integer', 'exists:officers,id'],
             'payment_date' => ['required', 'date'],
             'method' => ['required', 'in:BANK_TRANSFER,CASH,E_WALLET,OTHER'],
             'reference_no' => ['nullable', 'string', 'max:120'],
             'proof_file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:8192'],
             'notes' => ['nullable', 'string', 'max:1000'],
-            'pa_ids' => ['required', 'array', 'min:1', 'max:100'],
+            'pa_ids' => ['required', 'array', 'min:1'],
             'pa_ids.*' => ['required', 'integer', 'distinct', 'exists:pa_orders,id'],
-            'amounts' => ['required', 'array'],
-            'amounts.*' => ['nullable', 'numeric', 'min:0', 'max:9999999999999.99'],
         ]);
 
-        $amounts = $validated['amounts'];
-        foreach ($validated['pa_ids'] as $paId) {
-            if (! isset($amounts[$paId]) || ! is_numeric($amounts[$paId]) || (float) $amounts[$paId] <= 0) {
-                throw ValidationException::withMessages([
-                    "amounts.{$paId}" => 'Nominal pembayaran wajib diisi dan harus lebih dari nol untuk setiap PA terpilih.',
-                ]);
-            }
-        }
-
+        $officer = Officer::findOrFail($validated['officer_id']);
         $proofPath = $request->file('proof_file')->store('payments/' . now()->format('Y'), 'local');
 
         try {
-            $batch = DB::transaction(function () use ($request, $validated, $amounts, $proofPath) {
+            $batch = DB::transaction(function () use ($request, $validated, $officer, $proofPath) {
                 /** @var \Illuminate\Database\Eloquent\Collection<int, PaOrder> $paOrders */
-                $paOrders = PaOrder::with('bastDocument')
+                $paOrders = PaOrder::query()
                     ->whereIn('id', $validated['pa_ids'])
                     ->lockForUpdate()
                     ->get();
 
                 $eligibleOrders = $paOrders->filter(fn (PaOrder $paOrder) =>
-                    $paOrder->bastDocument?->status === 'FINAL'
-                    && $paOrder->current_status !== PaOrder::BLUEPRINT_STATUS_BAST_VOID
+                    (int) $paOrder->current_officer_id === (int) $officer->id
+                    && $paOrder->qc_status === PaOrder::QC_STATUS_PASSED
                     && $paOrder->payment_status !== 'PAID'
+                    && ! $paOrder->paymentItems()->exists()
                 );
 
                 if ($eligibleOrders->count() !== count($validated['pa_ids'])) {
                     throw ValidationException::withMessages([
-                        'pa_ids' => 'Semua PA harus memiliki BAST final yang aktif dan belum lunas.',
+                        'pa_ids' => 'Semua PA harus milik petugas yang dipilih, sudah lolos QC, dan belum lunas.',
                     ]);
                 }
 
@@ -131,23 +136,22 @@ class PaymentController extends Controller
                 $totalAmount = 0.0;
 
                 foreach ($eligibleOrders as $paOrder) {
-                    $amount = round((float) $amounts[$paOrder->id], 2);
+                    $amount = (float) self::AMOUNT_PER_PA;
                     $totalAmount += $amount;
                     $batch->items()->create([
                         'pa_id' => $paOrder->id,
                         'amount' => $amount,
                     ]);
 
-                    $previousStatus = $paOrder->current_status;
-                    $paOrder->update([
-                        'payment_status' => 'PAID',
-                        'current_status' => PaOrder::BLUEPRINT_STATUS_PAID,
-                    ]);
+                    // Status operasional tidak diubah: pembayaran diambil
+                    // dari PA lolos QC, bukan dari BAST, jadi PA yang sudah
+                    // dibayar tetap bisa dibuatkan BAST setelahnya.
+                    $paOrder->update(['payment_status' => 'PAID']);
                     $paOrder->statusLogs()->create([
-                        'from_status' => $previousStatus,
-                        'to_status' => PaOrder::BLUEPRINT_STATUS_PAID,
+                        'from_status' => $paOrder->current_status,
+                        'to_status' => $paOrder->current_status,
                         'changed_by' => $request->user()->id,
-                        'note' => "Pembayaran batch #{$batch->id} tercatat sebesar Rp " . number_format($amount, 2, ',', '.') . '.',
+                        'note' => "Pembayaran petugas {$officer->name} batch #{$batch->id} lunas sebesar Rp " . number_format($amount, 0, ',', '.') . '.',
                         'changed_at' => now(),
                     ]);
                 }
@@ -157,10 +161,11 @@ class PaymentController extends Controller
                     'PaymentBatch',
                     $batch->id,
                     sprintf(
-                        'Batch pembayaran #%d untuk %d PA, total Rp %s, metode %s.',
+                        'Batch pembayaran #%d petugas %s untuk %d PA lolos QC, total Rp %s, metode %s.',
                         $batch->id,
+                        $officer->name,
                         $eligibleOrders->count(),
-                        number_format($totalAmount, 2, ',', '.'),
+                        number_format($totalAmount, 0, ',', '.'),
                         $batch->method
                     )
                 );
@@ -172,7 +177,8 @@ class PaymentController extends Controller
             throw $exception;
         }
 
-        return Redirect::route('admin.payments.index')->with('success', "Batch pembayaran #{$batch->id} berhasil dicatat.");
+        return Redirect::route('admin.payments.index', ['officer_id' => $officer->id])
+            ->with('success', "Pembayaran {$officer->name} berhasil dicatat. PA yang lunas sudah hilang dari daftar belum dibayar.");
     }
 
     public function proof(PaymentBatch $paymentBatch)
@@ -184,11 +190,60 @@ class PaymentController extends Controller
 
     public function export(Request $request)
     {
-        $filters = $this->dateFilters($request);
+        $validated = $request->validate([
+            'officer_id' => ['nullable', 'integer', 'exists:officers,id'],
+            'status' => ['nullable', 'in:unpaid,paid'],
+            'from_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+        ]);
+        $officer = isset($validated['officer_id']) ? Officer::find($validated['officer_id']) : null;
+
+        if (($validated['status'] ?? null) === 'unpaid') {
+            abort_unless($officer, 422, 'Pilih petugas untuk export PA belum dibayar.');
+            $paOrders = $this->unpaidQcPassedQuery($officer)
+                ->with('currentOfficer')
+                ->orderBy('pa_number')
+                ->get();
+            $totalAmount = $paOrders->count() * self::AMOUNT_PER_PA;
+
+            $callback = function () use ($officer, $paOrders, $totalAmount) {
+                $handle = fopen('php://output', 'w');
+                fwrite($handle, "\xEF\xBB\xBF");
+                fputcsv($handle, ['Petugas', 'Total PA', 'Nominal per PA', 'Total Nominal']);
+                fputcsv($handle, [$officer->name, $paOrders->count(), self::AMOUNT_PER_PA, $totalAmount]);
+                fputcsv($handle, []);
+                fputcsv($handle, ['No PA', 'ID Pelanggan', 'Nama Pelanggan', 'Kabupaten', 'Kecamatan', 'Kelurahan', 'Nominal']);
+                foreach ($paOrders as $paOrder) {
+                    fputcsv($handle, [
+                        $paOrder->pa_number,
+                        $paOrder->customer_id,
+                        $paOrder->customer_name,
+                        $paOrder->kabupaten_display,
+                        $paOrder->kecamatan_display,
+                        $paOrder->kelurahan_display,
+                        self::AMOUNT_PER_PA,
+                    ]);
+                }
+                fclose($handle);
+            };
+
+            return Response::streamDownload($callback, 'pembayaran-belum-lunas-' . $officer->id . '-' . now()->format('Y-m-d') . '.csv', [
+                'Content-Type' => 'text/csv; charset=UTF-8',
+            ]);
+        }
+
+        $filters = [
+            'from_date' => $validated['from_date'] ?? null,
+            'to_date' => $validated['to_date'] ?? null,
+        ];
         $items = PaymentItem::with([
             'paymentBatch' => fn ($query) => $query->withSum('items', 'amount'),
-            'paOrder.region',
+            'paOrder.currentOfficer',
         ])
+            ->when($officer, fn (Builder $query) => $query->whereHas(
+                'paOrder',
+                fn (Builder $paQuery) => $paQuery->where('current_officer_id', $officer->id)
+            ))
             ->whereHas('paymentBatch', function (Builder $query) use ($filters) {
                 $query->when($filters['from_date'] ?? null, fn (Builder $batchQuery, $date) => $batchQuery->whereDate('payment_date', '>=', $date))
                     ->when($filters['to_date'] ?? null, fn (Builder $batchQuery, $date) => $batchQuery->whereDate('payment_date', '<=', $date));
@@ -198,17 +253,22 @@ class PaymentController extends Controller
 
         $callback = function () use ($items) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['Tanggal', 'Batch', 'Referensi', 'Metode', 'No PA', 'ID Pelanggan', 'Wilayah', 'Nominal PA', 'Total Batch', 'Catatan Batch']);
+            fwrite($handle, "\xEF\xBB\xBF");
+            fputcsv($handle, ['Tanggal', 'Batch', 'Petugas', 'Referensi', 'Metode', 'No PA', 'ID Pelanggan', 'Nama Pelanggan', 'Kabupaten', 'Kecamatan', 'Kelurahan', 'Nominal PA', 'Total Batch', 'Catatan Batch']);
 
             foreach ($items as $item) {
                 fputcsv($handle, [
                     $item->paymentBatch->payment_date?->format('Y-m-d'),
                     $item->payment_batch_id,
+                    $item->paOrder?->currentOfficer?->name,
                     $item->paymentBatch->reference_no,
                     $item->paymentBatch->method,
                     $item->paOrder?->pa_number,
                     $item->paOrder?->customer_id,
-                    $item->paOrder?->region?->kabupaten_kota,
+                    $item->paOrder?->customer_name,
+                    $item->paOrder?->kabupaten_display,
+                    $item->paOrder?->kecamatan_display,
+                    $item->paOrder?->kelurahan_display,
                     number_format((float) $item->amount, 2, '.', ''),
                     number_format((float) $item->paymentBatch->items_sum_amount, 2, '.', ''),
                     $item->paymentBatch->notes,

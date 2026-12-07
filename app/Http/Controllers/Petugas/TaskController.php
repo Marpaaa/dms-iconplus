@@ -8,10 +8,8 @@ use App\Http\Requests\Petugas\KendalaPaRequest;
 use App\Models\Evidence;
 use App\Models\Officer;
 use App\Services\RouteOrderingService;
-use App\Models\FatPoint;
 use App\Models\KendalaReason;
 use App\Models\PaOrder;
-use App\Models\Splitter;
 use App\Services\AuditLogger;
 use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
@@ -61,7 +59,7 @@ class TaskController extends Controller
                         PaOrder::QC_STATUS_REJECTED,
                     ]);
             })
-            ->with(['region', 'currentOfficer.kantorPerwakilan'])
+            ->with(['region', 'currentOfficer.kantorPerwakilan', 'qcRejectReason'])
             ->orderBy('current_status')
             ->get();
 
@@ -310,7 +308,7 @@ class TaskController extends Controller
     public function show(Request $request, PaOrder $paOrder)
     {
         $this->authorize('view', $paOrder);
-        $paOrder->load(['evidences', 'region']);
+        $paOrder->load(['evidences', 'region', 'qcRejectReason']);
 
         $originLat = $this->normalizeCoordinate($request->query('lat'), -90, 90);
         $originLng = $this->normalizeCoordinate($request->query('lng'), -180, 180);
@@ -346,17 +344,9 @@ class TaskController extends Controller
         $currentTaskNavigationUrl = $this->buildMapsDirectionUrl($paOrder, $originLat, $originLng);
         $currentTaskWazeUrl = $this->buildWazeDirectionUrl($paOrder, $originLat, $originLng);
 
-        $fatPoints = FatPoint::query()
-            ->where('is_active', true)
-            ->where('region_id', $paOrder->region_id)
-            ->with(['splitters' => fn ($query) => $query->where('is_active', true)->orderBy('kode_splitter')])
-            ->orderBy('kode_fat')
-            ->get();
-
         return view('petugas.tugas.show', [
             'paOrder' => $paOrder,
             'kendalaReasons' => KendalaReason::active()->orderBy('label')->get(),
-            'fatPoints' => $fatPoints,
             'nextTask' => $nextTask,
             'nextTaskDetailUrl' => $nextTaskDetailUrl,
             'nextTaskNavigationUrl' => $nextTaskNavigationUrl,
@@ -384,16 +374,18 @@ class TaskController extends Controller
             'started_at' => now(),
         ]);
 
+        $isQcRevision = $fromStatus === PaOrder::QC_STATUS_REJECTED;
         $paOrder->statusLogs()->create([
             'from_status' => $fromStatus,
             'to_status' => PaOrder::STATUS_ON_PROGRESS,
             'changed_by' => auth()->id(),
+            'note' => $isQcRevision ? 'Petugas memulai revisi QC.' : null,
             'changed_at' => now(),
         ]);
 
         AuditLogger::log('task_started', 'PaOrder', $paOrder->id, "PA {$paOrder->pa_number} dimulai oleh petugas.");
 
-        return back()->with('status', 'Pekerjaan dimulai.');
+        return back()->with('status', $isQcRevision ? 'Revisi QC dimulai. Perbaiki bagian yang ditolak lalu kirim ulang.' : 'Pekerjaan dimulai.');
     }
 
     /** Simpan hanya langkah Close ICRM berikutnya setelah validasi server. */
@@ -430,9 +422,6 @@ class TaskController extends Controller
             3 => [
                 'kabel_panjang_meter' => ['required', 'numeric', 'min:0', 'max:999999.99'],
                 'foto_fat_terdekat' => $image,
-                'fat_point_id' => ['required', 'integer', Rule::exists('fat_points', 'id')->where('is_active', true)],
-                'splitter_id' => ['required', 'integer', Rule::exists('splitters', 'id')->where('is_active', true)],
-                'port_number' => ['required', 'integer', 'min:1'],
             ],
             4 => [
                 'id_pln_confirmed' => ['required', 'accepted'],
@@ -455,50 +444,7 @@ class TaskController extends Controller
             'max' => 'Ukuran file melebihi batas yang diizinkan.',
             'sn_ont_readable.in' => 'Pilih apakah SN pada foto terbaca dengan jelas.',
             'kwh_status.in' => 'Pilih status KWH Meter.',
-            'port_number.min' => 'Port minimal adalah 1.',
         ]);
-
-        if ($stepNumber === 3) {
-            $fatPoint = FatPoint::query()
-                ->whereKey($data['fat_point_id'])
-                ->where('is_active', true)
-                ->with(['splitters' => fn ($query) => $query
-                    ->where('is_active', true)
-                    ->with(['paOrders' => fn ($paQuery) => $paQuery
-                        ->where('pa_orders.id', '!=', $paOrder->id)
-                        ->select('pa_orders.id', 'pa_orders.splitter_id', 'pa_orders.port_number')])
-                    ->orderBy('kode_splitter')])
-                ->first();
-            $splitter = Splitter::query()
-                ->whereKey($data['splitter_id'])
-                ->where('is_active', true)
-                ->where('fat_point_id', $data['fat_point_id'])
-                ->first();
-
-            if (! $fatPoint || ! $splitter) {
-                return back()->withErrors([
-                    'splitter_id' => 'Pilih FAT dan splitter aktif yang sesuai dengan wilayah PA.',
-                ])->withInput();
-            }
-
-            if ($data['port_number'] > $splitter->capacity_port) {
-                return back()->withErrors([
-                    'port_number' => "Port splitter ini hanya tersedia sampai nomor {$splitter->capacity_port}.",
-                ])->withInput();
-            }
-
-            $portInUse = PaOrder::query()
-                ->where('id', '!=', $paOrder->id)
-                ->where('splitter_id', $splitter->id)
-                ->where('port_number', $data['port_number'])
-                ->exists();
-
-            if ($portInUse) {
-                return back()->withErrors([
-                    'port_number' => 'Port yang dipilih sudah digunakan PA lain.',
-                ])->withInput();
-            }
-        }
 
         foreach ($this->stepEvidence($stepNumber, $data) as $field => $type) {
             $this->storeEvidence($request, $paOrder, $field, $type);
@@ -513,9 +459,6 @@ class TaskController extends Controller
                 : null;
         } elseif ($stepNumber === 3) {
             $attributes['kabel_panjang_meter'] = $data['kabel_panjang_meter'];
-            $attributes['fat_point_id'] = $data['fat_point_id'];
-            $attributes['splitter_id'] = $data['splitter_id'];
-            $attributes['port_number'] = $data['port_number'];
         } elseif ($stepNumber === 4) {
             $attributes['id_pln_confirmed'] = true;
             $attributes['kwh_status'] = $data['kwh_status'];
@@ -524,6 +467,9 @@ class TaskController extends Controller
             $attributes['current_status'] = PaOrder::BLUEPRINT_STATUS_PENDING_QC;
             $attributes['completed_at'] = now();
             $attributes['qc_status'] = PaOrder::QC_STATUS_PENDING;
+            $attributes['qc_reject_reason_id'] = null;
+            $attributes['qc_note'] = null;
+            $attributes['qc_checklist'] = null;
         }
 
         $fromStatus = $paOrder->current_status;

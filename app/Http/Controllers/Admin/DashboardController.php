@@ -217,6 +217,12 @@ class DashboardController extends Controller
         $bastIssued = $this->filteredPaOrders($filters)
             ->whereHas('bastDocument', fn ($query) => $query->where('status', 'FINAL'))
             ->count();
+        $paidCount = $this->filteredPaOrders($filters)
+            ->where(function (Builder $query) {
+                $query->where('payment_status', 'PAID')
+                    ->orWhere('current_status', PaOrder::BLUEPRINT_STATUS_PAID);
+            })
+            ->count();
         $paymentTotal = PaymentItem::query()
             ->whereHas('paOrder', fn ($query) => $this->applyDashboardFilters($query, $filters))
             ->sum('amount');
@@ -226,7 +232,7 @@ class DashboardController extends Controller
             ['label' => 'Dikerjakan', 'count' => $statusCounts[PaOrder::STATUS_ON_PROGRESS] ?? 0],
             ['label' => 'QC pending', 'count' => $pendingQc],
             ['label' => 'QC lolos / BAST', 'count' => $qcPassed],
-            ['label' => 'Lunas', 'count' => $statusCounts[PaOrder::BLUEPRINT_STATUS_PAID] ?? 0],
+            ['label' => 'Lunas', 'count' => $paidCount],
         ];
 
         return view('admin.dashboard.index', [

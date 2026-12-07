@@ -168,7 +168,7 @@ class ReportsController extends Controller
                 (clone $orders)->whereIn('current_status', [PaOrder::STATUS_DONE, PaOrder::BLUEPRINT_STATUS_PENDING_QC, PaOrder::QC_STATUS_PASSED, PaOrder::BLUEPRINT_STATUS_BAST_ISSUED, PaOrder::BLUEPRINT_STATUS_PAID])->count(),
                 (clone $orders)->where('current_status', PaOrder::BLUEPRINT_STATUS_PENDING_QC)->count(),
                 (clone $orders)->where('current_status', PaOrder::BLUEPRINT_STATUS_BAST_ISSUED)->count(),
-                (clone $orders)->where('current_status', PaOrder::BLUEPRINT_STATUS_PAID)->count(),
+                (clone $orders)->where(fn (Builder $query) => $query->where('payment_status', 'PAID')->orWhere('current_status', PaOrder::BLUEPRINT_STATUS_PAID))->count(),
             ];
         })->all();
 

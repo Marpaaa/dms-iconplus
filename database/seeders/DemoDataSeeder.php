@@ -60,7 +60,6 @@ class DemoDataSeeder extends Seeder
             ->whereNull('kelurahan')
             ->orderBy('kabupaten_kota')
             ->get();
-        $regionalEquipment = $this->ensureQcNetworkInventory($regions);
 
         $officers = collect();
         foreach ($regions as $region) {
@@ -143,7 +142,7 @@ class DemoDataSeeder extends Seeder
                     ]);
 
                 foreach ($paOrders as $paOrder) {
-                    $this->attachAssignmentAndHistory($paOrder, $officers, $admin->id, $regionalEquipment, $regionPaIndex++);
+                    $this->attachAssignmentAndHistory($paOrder, $officers, $admin->id, $regionPaIndex++);
                     $allPa->push($paOrder);
                 }
             }
@@ -156,7 +155,7 @@ class DemoDataSeeder extends Seeder
      * Buat assignment + status_logs + evidence yang konsisten dengan
      * current_status milik satu PA, supaya riwayatnya masuk akal saat dibuka.
      */
-    private function attachAssignmentAndHistory(PaOrder $paOrder, $officers, int $adminId, array $regionalEquipment, int $regionPaIndex): void
+    private function attachAssignmentAndHistory(PaOrder $paOrder, $officers, int $adminId, int $regionPaIndex): void
     {
         if ($paOrder->current_status === PaOrder::STATUS_UNASSIGNED) {
             \App\Models\StatusLog::factory()->create([
@@ -220,9 +219,6 @@ class DemoDataSeeder extends Seeder
                 'kabel_panjang_meter' => 15.5,
                 'serial_number_ont' => 'ONT-' . strtoupper(Str::random(8)),
                 'sn_ont_readable' => true,
-                'fat_point_id' => $regionalEquipment[$paOrder->region_id]['fat_point_id'],
-                'splitter_id' => $regionalEquipment[$paOrder->region_id]['splitter_ids'][intdiv($regionPaIndex % 144, 24)],
-                'port_number' => ($regionPaIndex % 24) + 1,
                 'qc_status' => PaOrder::QC_STATUS_PENDING,
                 'qc_checklist' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
             ]);
@@ -284,7 +280,7 @@ class DemoDataSeeder extends Seeder
             'k3_awal' => 'K3 Awal',
             'ont_depan' => 'ONT Depan',
             'ont_belakang_sn' => 'ONT Belakang SN',
-            'fat_terdekat' => 'FAT Terdekat',
+            'fat_terdekat' => 'Kabel/Jaringan',
             'kwh_meter' => 'KWH Meter',
             'k3_akhir' => 'K3 Akhir',
             'ba_pengambilan_perangkat' => 'BA Pengambilan Perangkat',
@@ -305,43 +301,6 @@ class DemoDataSeeder extends Seeder
   <text x="770" y="255" fill="#334155" font-size="22" font-family="Arial">Generated for QA approval</text>
 </svg>
 SVG;
-    }
-
-    private function ensureQcNetworkInventory($regions): array
-    {
-        $regionalEquipment = [];
-
-        foreach ($regions as $region) {
-            $fatPoint = \App\Models\FatPoint::firstOrCreate(
-                ['kode_fat' => 'DEMO-FAT-' . $region->id],
-                [
-                    'nama_fat' => 'FAT Demo ' . $region->kabupaten_kota,
-                    'region_id' => $region->id,
-                    'is_active' => true,
-                ]
-            );
-
-            $splitterIds = [];
-            for ($number = 1; $number <= 6; $number++) {
-                $splitter = \App\Models\Splitter::firstOrCreate(
-                    ['kode_splitter' => 'DEMO-SPL-' . $region->id . '-' . $number],
-                    [
-                        'nama_splitter' => 'Splitter Demo ' . $number . ' - ' . $region->kabupaten_kota,
-                        'fat_point_id' => $fatPoint->id,
-                        'total_port' => 24,
-                        'is_active' => true,
-                    ]
-                );
-                $splitterIds[] = $splitter->id;
-            }
-
-            $regionalEquipment[$region->id] = [
-                'fat_point_id' => $fatPoint->id,
-                'splitter_ids' => $splitterIds,
-            ];
-        }
-
-        return $regionalEquipment;
     }
 
     private function resetDemoData(): void

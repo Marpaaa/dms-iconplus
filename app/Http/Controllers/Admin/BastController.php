@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\BastDocument;
 use App\Models\BastItem;
 use App\Models\KantorPerwakilan;
+use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\Region;
 use App\Models\SlaSetting;
@@ -24,34 +25,65 @@ class BastController extends Controller
 {
     public function index(Request $request)
     {
-        $documents = BastDocument::with(['region', 'creator', 'kantorPerwakilan'])
+        $documents = BastDocument::with(['region', 'creator', 'kantorPerwakilan', 'items.paOrder.currentOfficer'])
             ->withCount(['items', 'archivedItems'])
             ->latest()
             ->get();
         $kantorPerwakilan = KantorPerwakilan::orderBy('kode')->orderBy('nama')->get();
         $selectedKantorPerwakilan = $kantorPerwakilan->firstWhere('id', $request->integer('kantor_perwakilan_id'));
+        $officers = collect();
+        $selectedOfficer = null;
         $paOrders = collect();
 
         if ($selectedKantorPerwakilan) {
-            $paOrders = PaOrder::query()
-                ->where('qc_status', PaOrder::QC_STATUS_PASSED)
-                ->where('current_status', PaOrder::QC_STATUS_PASSED)
-                ->whereNull('bast_document_id')
-                ->whereDoesntHave('bastItems')
-                ->where(function ($query) use ($selectedKantorPerwakilan) {
-                    $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id)
-                        ->orWhere(function ($query) use ($selectedKantorPerwakilan) {
-                            $query->whereNull('kantor_perwakilan_id')
-                                ->whereHas('region', fn ($regionQuery) => $regionQuery
-                                    ->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id));
-                        });
+            $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
+            $officers = Officer::query()
+                ->where('is_active', true)
+                ->where(function ($query) use ($selectedKantorPerwakilan, $regionIds) {
+                    $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id);
+                    if ($regionIds !== []) {
+                        $query->orWhereIn('region_id', $regionIds);
+                    }
+                    $query->orWhereHas('currentPaOrders', function ($paQuery) use ($selectedKantorPerwakilan) {
+                        $paQuery->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id)
+                            ->where('qc_status', PaOrder::QC_STATUS_PASSED)
+                            ->where('current_status', PaOrder::QC_STATUS_PASSED)
+                            ->whereNull('bast_document_id');
+                    });
                 })
-                ->with('region')
-                ->orderBy('pa_number')
+                ->orderBy('name')
                 ->get();
+            $selectedOfficer = $officers->firstWhere('id', $request->integer('officer_id'));
+
+            if ($selectedOfficer) {
+                $paOrders = PaOrder::query()
+                    ->where('qc_status', PaOrder::QC_STATUS_PASSED)
+                    ->where('current_status', PaOrder::QC_STATUS_PASSED)
+                    ->where('current_officer_id', $selectedOfficer->id)
+                    ->whereNull('bast_document_id')
+                    ->whereDoesntHave('bastItems')
+                    ->where(function ($query) use ($selectedKantorPerwakilan) {
+                        $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id)
+                            ->orWhere(function ($query) use ($selectedKantorPerwakilan) {
+                                $query->whereNull('kantor_perwakilan_id')
+                                    ->whereHas('region', fn ($regionQuery) => $regionQuery
+                                        ->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id));
+                            });
+                    })
+                    ->with(['region', 'currentOfficer'])
+                    ->orderBy('pa_number')
+                    ->get();
+            }
         }
 
-        return view('admin.bast.index', compact('documents', 'kantorPerwakilan', 'selectedKantorPerwakilan', 'paOrders'));
+        return view('admin.bast.index', compact(
+            'documents',
+            'kantorPerwakilan',
+            'selectedKantorPerwakilan',
+            'officers',
+            'selectedOfficer',
+            'paOrders'
+        ));
     }
 
     public function preview(BastDocument $bastDocument)
@@ -88,6 +120,7 @@ class BastController extends Controller
     {
         $validated = $request->validate([
             'kantor_perwakilan_id' => ['required', 'exists:kantor_perwakilan,id'],
+            'officer_id' => ['required', 'integer', 'exists:officers,id'],
             'pa_ids' => ['required', 'array', 'min:1'],
             'pa_ids.*' => ['required', 'integer', 'distinct', 'exists:pa_orders,id'],
             'notes' => 'nullable|string|max:1000',
@@ -99,24 +132,28 @@ class BastController extends Controller
         ]);
 
         $kantorPerwakilan = KantorPerwakilan::findOrFail($validated['kantor_perwakilan_id']);
+        $officer = Officer::findOrFail($validated['officer_id']);
         if (blank($kantorPerwakilan->kode)) {
-            return Redirect::route('admin.bast.index', ['kantor_perwakilan_id' => $kantorPerwakilan->id])
-                ->withErrors(['kantor_perwakilan_id' => 'Atur kode KP sebelum membuat nomor BAST.']);
+            return Redirect::route('admin.bast.index', [
+                'kantor_perwakilan_id' => $kantorPerwakilan->id,
+                'officer_id' => $officer->id,
+            ])->withErrors(['kantor_perwakilan_id' => 'Atur kode KP sebelum membuat nomor BAST.']);
         }
 
-        $document = DB::transaction(function () use ($validated, $kantorPerwakilan) {
+        $document = DB::transaction(function () use ($validated, $kantorPerwakilan, $officer) {
             $office = KantorPerwakilan::query()->whereKey($kantorPerwakilan->id)->lockForUpdate()->firstOrFail();
             /** @var \Illuminate\Database\Eloquent\Collection<int, PaOrder> $paOrders */
             $paOrders = PaOrder::with('region')
                 ->whereIn('id', $validated['pa_ids'])
                 ->lockForUpdate()
                 ->get();
-            $eligibleOrders = $paOrders->filter(function (PaOrder $paOrder) use ($office) {
+            $eligibleOrders = $paOrders->filter(function (PaOrder $paOrder) use ($office, $officer) {
                 $belongsToOffice = (int) $paOrder->kantor_perwakilan_id === (int) $office->id
                     || (blank($paOrder->kantor_perwakilan_id)
                         && (int) $paOrder->region?->kantor_perwakilan_id === (int) $office->id);
 
                 return $belongsToOffice
+                    && (int) $paOrder->current_officer_id === (int) $officer->id
                     && $paOrder->qc_status === PaOrder::QC_STATUS_PASSED
                     && $paOrder->current_status === PaOrder::QC_STATUS_PASSED
                     && blank($paOrder->bast_document_id)
@@ -125,7 +162,7 @@ class BastController extends Controller
 
             if ($eligibleOrders->count() !== count($validated['pa_ids'])) {
                 throw ValidationException::withMessages([
-                    'pa_ids' => 'Semua PA harus lolos QC, belum masuk BAST, dan berada pada KP yang dipilih.',
+                    'pa_ids' => 'Semua PA harus milik petugas yang dipilih, lolos QC, belum masuk BAST, dan berada pada KP yang dipilih.',
                 ]);
             }
 
@@ -178,7 +215,9 @@ class BastController extends Controller
 
                 $paOrder->update([
                     'bast_document_id' => $document->id,
-                    'payment_status' => 'BAST_CREATED',
+                    // PA bisa sudah dibayar dari hasil QC sebelum BAST
+                    // dibuat; status lunasnya jangan ditimpa.
+                    'payment_status' => $paOrder->payment_status === 'PAID' ? 'PAID' : 'BAST_CREATED',
                     'current_status' => PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
                 ]);
                 $paOrder->statusLogs()->create([
@@ -194,7 +233,7 @@ class BastController extends Controller
                 'bast_generated',
                 'BastDocument',
                 $document->id,
-                "BAST {$document->nomor_bast} dibuat oleh admin untuk {$eligibleOrders->count()} PA."
+                "BAST {$document->nomor_bast} dibuat oleh admin untuk petugas {$officer->name}, {$eligibleOrders->count()} PA."
             );
 
             return $document;
@@ -202,7 +241,7 @@ class BastController extends Controller
 
         $this->ensurePdfExists($document);
 
-        return Redirect::route('admin.bast.index')->with('success', 'BAST berhasil dibuat untuk ' . $document->items()->count() . ' PA.');
+        return Redirect::route('admin.bast.index')->with('success', 'BAST petugas ' . $officer->name . ' berhasil dibuat untuk ' . $document->items()->count() . ' PA.');
     }
 
     public function void(Request $request, BastDocument $bastDocument)

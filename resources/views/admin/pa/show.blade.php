@@ -33,7 +33,7 @@
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">ID PLN</dt><dd class="mt-1 font-mono font-semibold text-slate-700">{{ $paOrder->id_pln ?: '-' }}</dd></div>
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Tanggal PA</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->pa_date?->translatedFormat('d F Y') ?? '-' }}</dd></div>
                 <div class="sm:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Alamat</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->address ?: '-' }}</dd></div>
-                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Wilayah</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->wilayah_display ?? '-' }}</dd></div>
+                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Kabupaten</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kabupaten_display ?? '-' }}</dd></div>
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Kecamatan / Kelurahan</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->kecamatan_display ?? '-' }} / {{ $paOrder->kelurahan_display ?? '-' }}</dd></div>
                 <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3"><dt class="text-slate-400">Petugas</dt><dd class="mt-1 font-semibold text-slate-700">{{ $paOrder->current_status !== \App\Models\PaOrder::STATUS_UNASSIGNED ? ($paOrder->currentOfficer?->name ?? '-') : '-' }}</dd></div>
             </dl>
@@ -71,8 +71,8 @@
                         <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Alamat
                             <input type="text" name="address" value="{{ old('address', $paOrder->address) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>
-                        <label class="text-xs font-semibold text-slate-700">Wilayah
-                            <input type="text" name="wilayah" value="{{ old('wilayah', $paOrder->wilayah) }}" placeholder="Kabupaten/kota (mis. Kota Bandung)" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                        <label class="text-xs font-semibold text-slate-700">Kabupaten
+                            <input type="text" name="wilayah" value="{{ old('wilayah', $paOrder->kabupaten_display) }}" placeholder="Kabupaten, Kecamatan, Kelurahan" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>
                         <label class="text-xs font-semibold text-slate-700">Kantor Perwakilan (KP) *
                             <select name="kantor_perwakilan_id" required class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
@@ -86,10 +86,10 @@
                             <input type="date" name="pa_date" required value="{{ old('pa_date', $paOrder->pa_date?->toDateString()) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>
                         <label class="text-xs font-semibold text-slate-700">Kecamatan
-                            <input type="text" name="kecamatan" value="{{ old('kecamatan', $paOrder->kecamatan) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                            <input type="text" name="kecamatan" value="{{ old('kecamatan', $paOrder->kecamatan_display) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>
                         <label class="text-xs font-semibold text-slate-700">Kelurahan
-                            <input type="text" name="kelurahan" value="{{ old('kelurahan', $paOrder->kelurahan) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                            <input type="text" name="kelurahan" value="{{ old('kelurahan', $paOrder->kelurahan_display) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>
                         <label class="text-xs font-semibold text-slate-700 sm:col-span-2">Catatan
                             <input type="text" name="notes" value="{{ old('notes', $paOrder->notes) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">

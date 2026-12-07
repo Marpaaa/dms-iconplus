@@ -17,8 +17,9 @@
     $completeStatuses = ['DONE', 'PENDING_QC', 'PASSED', 'BAST_ISSUED', 'BAST_VOID', 'PAID'];
     $taskFilters = [
         'all' => ['Semua', $tasks->count()],
+        'revision' => ['Revisi QC', $tasks->where('current_status', 'REJECTED')->count()],
         'assigned' => ['Ditugaskan', $tasks->where('current_status', 'ASSIGNED')->count()],
-        'progress' => ['Diproses', $tasks->whereIn('current_status', ['ON_PROGRESS', 'REJECTED', 'CLOSE_ICRM'])->count()],
+        'progress' => ['Diproses', $tasks->whereIn('current_status', ['ON_PROGRESS', 'CLOSE_ICRM'])->count()],
         'done' => ['Selesai', $tasks->whereIn('current_status', $completeStatuses)->count()],
         'kendala' => ['Kendala', $tasks->where('current_status', 'KENDALA')->count()],
     ];
@@ -149,7 +150,8 @@
                         $isPriority = $nextTask && (int) $task->id === (int) $nextTask->id;
                         $statusFilter = match ($task->current_status) {
                             'ASSIGNED' => 'assigned',
-                            'ON_PROGRESS', 'REJECTED', 'CLOSE_ICRM' => 'progress',
+                            'REJECTED' => 'revision',
+                            'ON_PROGRESS', 'CLOSE_ICRM' => 'progress',
                             'KENDALA' => 'kendala',
                             default => in_array($task->current_status, $completeStatuses, true) ? 'done' : 'all',
                         };
@@ -175,6 +177,25 @@
                             <p class="text-[10px] font-extrabold uppercase tracking-[0.12em] text-slate-400">Alamat</p>
                             <p class="mt-1 break-words text-sm leading-5 text-slate-700">{{ $task->address ?: 'Alamat belum tersedia' }}</p>
                         </div>
+                        @if ($task->current_status === 'REJECTED')
+                            @php
+                                $failedQcChecks = collect($task->qc_checklist ?? [])
+                                    ->filter(fn ($passed) => ! $passed)
+                                    ->keys()
+                                    ->map(fn ($key) => \App\Models\PaOrder::blueprintQcChecklist()[$key] ?? $key)
+                                    ->values();
+                            @endphp
+                            <div class="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-rose-900">
+                                <p class="text-[10px] font-extrabold uppercase tracking-[0.12em] text-rose-500">Revisi QC</p>
+                                <p class="mt-1 text-sm font-extrabold">{{ $task->qcRejectReason?->label ?? 'QC ditolak' }}</p>
+                                @if ($task->qc_note)
+                                    <p class="mt-1 break-words text-xs leading-5">{{ $task->qc_note }}</p>
+                                @endif
+                                @if ($failedQcChecks->isNotEmpty())
+                                    <p class="mt-2 text-xs leading-5"><span class="font-extrabold">Perbaiki:</span> {{ $failedQcChecks->implode(', ') }}</p>
+                                @endif
+                            </div>
+                        @endif
                         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
                             <span class="font-semibold text-slate-500">{{ $task->wilayah_display ?? '-' }}</span>
                             <span class="font-bold text-sky-800">{{ $meta['distance'] ?? 'Jarak belum dihitung' }}</span>
@@ -197,7 +218,7 @@
                                 </x-mobile.btn-primary>
                             @elseif ($task->current_status === 'REJECTED')
                                 <x-mobile.btn-primary :href="route('petugas.tasks.show', $task)" class="px-2 text-xs">
-                                    Mulai Ulang <span aria-hidden="true">›</span>
+                                    Kerjakan Revisi <span aria-hidden="true">›</span>
                                 </x-mobile.btn-primary>
                             @else
                                 <span class="inline-flex min-h-11 items-center justify-center rounded-2xl bg-slate-50 px-2 text-center text-xs font-bold text-slate-500">

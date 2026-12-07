@@ -4,16 +4,15 @@ namespace Tests\Feature;
 
 use App\Models\Officer;
 use App\Models\Evidence;
-use App\Models\FatPoint;
 use App\Models\KantorPerwakilan;
 use App\Models\PaOrder;
 use App\Models\Region;
 use App\Models\Role;
-use App\Models\Splitter;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Smalot\PdfParser\Parser;
 use Tests\TestCase;
 
@@ -63,21 +62,6 @@ class QcAndBastFlowTest extends TestCase
             'region_id' => $region->id,
             'is_active' => true,
         ]);
-        $fatPoint = FatPoint::create([
-            'kode_fat' => 'FAT-QC-001',
-            'nama_fat' => 'FAT QC',
-            'region_id' => $region->id,
-            'is_active' => true,
-        ]);
-        $splitter = Splitter::create([
-            'kode_splitter' => 'SPL-QC-001',
-            'nama_splitter' => 'Splitter QC',
-            'fat_point_id' => $fatPoint->id,
-            'capacity_port' => 8,
-            'total_port' => 8,
-            'is_active' => true,
-        ]);
-
         $paOrder = PaOrder::factory()->create([
             'pa_number' => 'PA-QC-001',
             'customer_id' => 'CUST-QC-001',
@@ -90,9 +74,6 @@ class QcAndBastFlowTest extends TestCase
             'id_pln_confirmed' => true,
             'kwh_status' => 'TIDAK_DITEMUKAN',
             'kwh_note' => 'Tidak ditemukan saat pemeriksaan.',
-            'fat_point_id' => $fatPoint->id,
-            'splitter_id' => $splitter->id,
-            'port_number' => 1,
         ]);
         foreach (['k3_awal', 'ont_depan', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
             Evidence::create([
@@ -137,6 +118,7 @@ class QcAndBastFlowTest extends TestCase
         $response = $this->actingAs($admin)
             ->post(route('admin.bast.generate'), [
                 'kantor_perwakilan_id' => $kantor->id,
+                'officer_id' => $officer->id,
                 'pa_ids' => [$paOrder->id],
             ]);
 
@@ -165,6 +147,7 @@ class QcAndBastFlowTest extends TestCase
             ->from(route('admin.bast.index'))
             ->post(route('admin.bast.generate'), [
                 'kantor_perwakilan_id' => $kantor->id,
+                'officer_id' => $officer->id,
                 'pa_ids' => [$paOrder->id],
             ])
             ->assertRedirect(route('admin.bast.index'))
@@ -253,9 +236,15 @@ class QcAndBastFlowTest extends TestCase
             'kelurahan' => 'Dago',
             'kantor_perwakilan_id' => $otherOffice->id,
         ]);
+        $officer = Officer::factory()->create([
+            'kantor_perwakilan_id' => $selectedOffice->id,
+            'is_active' => true,
+        ]);
         $paOrder = PaOrder::factory()->create([
             'region_id' => $region->id,
             'kantor_perwakilan_id' => $otherOffice->id,
+            'current_officer_id' => $officer->id,
+            'current_status' => PaOrder::QC_STATUS_PASSED,
             'qc_status' => PaOrder::QC_STATUS_PASSED,
         ]);
 
@@ -263,6 +252,7 @@ class QcAndBastFlowTest extends TestCase
             ->from(route('admin.bast.index'))
             ->post(route('admin.bast.generate'), [
                 'kantor_perwakilan_id' => $selectedOffice->id,
+                'officer_id' => $officer->id,
                 'pa_ids' => [$paOrder->id],
             ])
             ->assertRedirect(route('admin.bast.index'))
@@ -404,7 +394,7 @@ class QcAndBastFlowTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.bast.index', ['kantor_perwakilan_id' => $kantor->id]))
+            ->get(route('admin.bast.index', ['kantor_perwakilan_id' => $kantor->id, 'officer_id' => $officer->id]))
             ->assertOk()
             ->assertSee('Pihak Yang Menyerahkan')
             ->assertSee('Pihak Yang Menerima')
@@ -413,6 +403,7 @@ class QcAndBastFlowTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.bast.generate'), [
                 'kantor_perwakilan_id' => $kantor->id,
+                'officer_id' => $officer->id,
                 'pa_ids' => [$paOrder->id],
                 'pihak_menyerahkan' => 'CV Icon Plus Bandung',
                 'pihak_menerima' => 'PT PLN UID Bandung',
@@ -587,17 +578,23 @@ class QcAndBastFlowTest extends TestCase
             'kelurahan' => 'Dago',
             'kantor_perwakilan_id' => $kantor->id,
         ]);
+        $officer = Officer::factory()->create([
+            'region_id' => $region->id,
+            'kantor_perwakilan_id' => $kantor->id,
+            'is_active' => true,
+        ]);
         $paOrder = PaOrder::factory()->create([
             'pa_number' => 'PA-DONE-PASSED-001',
             'region_id' => $region->id,
             'kantor_perwakilan_id' => $kantor->id,
+            'current_officer_id' => $officer->id,
             'current_status' => PaOrder::STATUS_DONE,
             'qc_status' => PaOrder::QC_STATUS_PASSED,
         ]);
 
         // Daftar BAST tidak menampilkan PA DONE + QC lolos.
         $this->actingAs($admin)
-            ->get(route('admin.bast.index', ['kantor_perwakilan_id' => $kantor->id]))
+            ->get(route('admin.bast.index', ['kantor_perwakilan_id' => $kantor->id, 'officer_id' => $officer->id]))
             ->assertOk()
             ->assertDontSee('PA-DONE-PASSED-001');
 
@@ -606,6 +603,7 @@ class QcAndBastFlowTest extends TestCase
             ->from(route('admin.bast.index'))
             ->post(route('admin.bast.generate'), [
                 'kantor_perwakilan_id' => $kantor->id,
+                'officer_id' => $officer->id,
                 'pa_ids' => [$paOrder->id],
             ])
             ->assertRedirect(route('admin.bast.index'))
@@ -614,5 +612,66 @@ class QcAndBastFlowTest extends TestCase
         $this->assertDatabaseCount('bast_documents', 0);
         $this->assertDatabaseMissing('bast_items', ['pa_id' => $paOrder->id]);
         $this->assertSame(PaOrder::STATUS_DONE, $paOrder->fresh()->current_status);
+    }
+
+    public function test_admin_can_export_qc_data_per_officer_with_images(): void
+    {
+        Storage::fake('public');
+        $admin = User::factory()->create([
+            'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
+            'is_active' => true,
+        ]);
+        $petugasRole = Role::firstOrCreate(['name' => 'petugas']);
+        $officer = Officer::factory()->create([
+            'user_id' => User::factory()->create(['role_id' => $petugasRole->id, 'is_active' => true])->id,
+            'name' => 'Petugas Export QC',
+            'is_active' => true,
+        ]);
+        $otherOfficer = Officer::factory()->create([
+            'user_id' => User::factory()->create(['role_id' => $petugasRole->id, 'is_active' => true])->id,
+            'is_active' => true,
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'pa_number' => 'PA-EXPORT-QC-001',
+            'customer_id' => 'CUST-EXPORT-QC-001',
+            'customer_name' => 'Pelanggan Export QC',
+            'current_officer_id' => $officer->id,
+            'current_status' => PaOrder::QC_STATUS_PASSED,
+            'qc_status' => PaOrder::QC_STATUS_PASSED,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-EXPORT-QC-LAIN',
+            'current_officer_id' => $otherOfficer->id,
+            'current_status' => PaOrder::QC_STATUS_PASSED,
+            'qc_status' => PaOrder::QC_STATUS_PASSED,
+        ]);
+
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=');
+        Storage::disk('public')->put('evidence/PA-EXPORT-QC-001/ont_depan.png', $png);
+        Evidence::create([
+            'pa_id' => $paOrder->id,
+            'type' => 'ont_depan',
+            'file_path' => 'evidence/PA-EXPORT-QC-001/ont_depan.png',
+            'uploaded_by' => $admin->id,
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->get(route('admin.qc.export', ['officer_id' => $officer->id]))
+            ->assertOk()
+            ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $path = tempnam(sys_get_temp_dir(), 'qc-export-test-') . '.xlsx';
+        file_put_contents($path, $response->streamedContent());
+        $sheet = IOFactory::load($path)->getActiveSheet();
+
+        $this->assertSame('No PA', $sheet->getCell('A4')->getValue());
+        $this->assertSame('ID Pelanggan', $sheet->getCell('B4')->getValue());
+        $this->assertSame('Nama Pelanggan', $sheet->getCell('C4')->getValue());
+        $this->assertSame('PA-EXPORT-QC-001', $sheet->getCell('A5')->getValue());
+        $this->assertSame('CUST-EXPORT-QC-001', $sheet->getCell('B5')->getValue());
+        $this->assertSame('Pelanggan Export QC', $sheet->getCell('C5')->getValue());
+        $this->assertCount(1, $sheet->getDrawings());
+        $this->assertStringNotContainsString('PA-EXPORT-QC-LAIN', $sheet->getCell('A6')->getValue() ?? '');
+        @unlink($path);
     }
 }

@@ -24,19 +24,22 @@ class PaymentAndMonitoringFlowTest extends TestCase
             'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
             'is_active' => true,
         ]);
+        $officer = Officer::factory()->create(['is_active' => true]);
         $paOrder = PaOrder::factory()->create([
             'current_status' => PaOrder::STATUS_DONE,
+            'current_officer_id' => $officer->id,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
             'payment_status' => 'BAST_CREATED',
         ]);
 
         $this->actingAs($admin)
             ->from(route('admin.payments.index'))
             ->post(route('admin.payments.batches.store'), [
+                'officer_id' => $officer->id,
                 'payment_date' => now()->toDateString(),
                 'method' => 'BANK_TRANSFER',
                 'proof_file' => UploadedFile::fake()->create('bukti.pdf', 10, 'application/pdf'),
                 'pa_ids' => [$paOrder->id],
-                'amounts' => [$paOrder->id => '50000'],
             ])
             ->assertRedirect(route('admin.payments.index'))
             ->assertSessionHasErrors('pa_ids');
@@ -128,47 +131,57 @@ class PaymentAndMonitoringFlowTest extends TestCase
 
         $paOrder = PaOrder::factory()->create([
             'pa_number' => 'PA-PAY-001',
+            'customer_id' => 'CUST-PAY-001',
             'customer_name' => 'Customer Payment',
             'region_id' => $region->id,
-            'current_status' => PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
+            'current_status' => PaOrder::QC_STATUS_PASSED,
             'current_officer_id' => $officer->id,
             'qc_status' => 'PASSED',
-            'payment_status' => 'BAST_CREATED',
-            'bast_document_id' => $bastDocument->id,
+            'payment_status' => null,
+            'bast_document_id' => null,
         ]);
         $secondPaOrder = PaOrder::factory()->create([
             'pa_number' => 'PA-PAY-002',
+            'customer_id' => 'CUST-PAY-002',
             'customer_name' => 'Customer Payment 2',
             'region_id' => $region->id,
-            'current_status' => PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
+            'current_status' => PaOrder::QC_STATUS_PASSED,
             'current_officer_id' => $officer->id,
             'qc_status' => 'PASSED',
-            'payment_status' => 'BAST_CREATED',
-            'bast_document_id' => $bastDocument->id,
+            'payment_status' => null,
+            'bast_document_id' => null,
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.payments.index'))
+            ->get(route('admin.payments.index', ['officer_id' => $officer->id]))
             ->assertOk()
-            ->assertSee('Catat pembayaran batch')
-            ->assertSee('Total nominal');
+            ->assertSee('Pembayaran per Petugas')
+            ->assertSee('CUST-PAY-001')
+            ->assertSee('CUST-PAY-002')
+            ->assertSee('Rp 80.000');
+
+        $unpaidExport = $this->actingAs($admin)
+            ->get(route('admin.payments.export', ['officer_id' => $officer->id, 'status' => 'unpaid']))
+            ->assertOk();
+        $this->assertStringContainsString('CUST-PAY-001', $unpaidExport->streamedContent());
+        $this->assertStringContainsString('80000', $unpaidExport->streamedContent());
 
         $this->actingAs($admin)
             ->post(route('admin.payments.batches.store'), [
+                'officer_id' => $officer->id,
                 'payment_date' => now()->toDateString(),
                 'method' => 'BANK_TRANSFER',
                 'reference_no' => 'TRF-TEST-001',
                 'proof_file' => UploadedFile::fake()->create('bukti-transfer.pdf', 20, 'application/pdf'),
                 'notes' => 'Pembayaran batch uji.',
                 'pa_ids' => [$paOrder->id, $secondPaOrder->id],
-                'amounts' => [$paOrder->id => '125000.50', $secondPaOrder->id => '75000'],
             ])
             ->assertRedirect();
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
             'payment_status' => 'PAID',
-            'current_status' => PaOrder::BLUEPRINT_STATUS_PAID,
+            'current_status' => PaOrder::QC_STATUS_PASSED,
         ]);
         $this->assertDatabaseHas('payment_batches', [
             'reference_no' => 'TRF-TEST-001',
@@ -177,15 +190,15 @@ class PaymentAndMonitoringFlowTest extends TestCase
         ]);
         $this->assertDatabaseHas('payment_items', [
             'pa_id' => $paOrder->id,
-            'amount' => '125000.50',
+            'amount' => '40000.00',
         ]);
         $this->assertDatabaseHas('payment_items', [
             'pa_id' => $secondPaOrder->id,
-            'amount' => '75000.00',
+            'amount' => '40000.00',
         ]);
         $this->assertDatabaseHas('status_logs', [
             'pa_id' => $paOrder->id,
-            'to_status' => PaOrder::BLUEPRINT_STATUS_PAID,
+            'to_status' => PaOrder::QC_STATUS_PASSED,
         ]);
         $this->assertDatabaseHas('audit_logs', [
             'action' => 'payment_batch_created',
@@ -198,11 +211,16 @@ class PaymentAndMonitoringFlowTest extends TestCase
             ->assertOk();
 
         $exportResponse = $this->actingAs($admin)
-            ->get(route('admin.payments.export'))
+            ->get(route('admin.payments.export', ['officer_id' => $officer->id]))
             ->assertOk();
         $this->assertStringContainsString('PA-PAY-001', $exportResponse->streamedContent());
         $this->assertStringContainsString('PA-PAY-002', $exportResponse->streamedContent());
-        $this->assertStringContainsString('200000.50', $exportResponse->streamedContent());
+        $this->assertStringContainsString('80000.00', $exportResponse->streamedContent());
+        $this->actingAs($admin)
+            ->get(route('admin.payments.index', ['officer_id' => $officer->id]))
+            ->assertOk()
+            ->assertDontSee('PA-PAY-001')
+            ->assertDontSee('CUST-PAY-001');
 
         $this->actingAs($admin)
             ->get(route('admin.monitoring.index'))

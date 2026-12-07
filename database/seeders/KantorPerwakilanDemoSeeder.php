@@ -55,7 +55,7 @@ class KantorPerwakilanDemoSeeder extends Seeder
 
                 $targetOfficeId = $officesByCode[$targetCode]->id;
 
-                foreach (['regions', 'officers', 'pa_orders', 'fat_points', 'bast_documents'] as $table) {
+                foreach (['regions', 'officers', 'pa_orders', 'bast_documents'] as $table) {
                     DB::table($table)
                         ->where('kantor_perwakilan_id', $legacyOffice->id)
                         ->update(['kantor_perwakilan_id' => $targetOfficeId]);
@@ -68,7 +68,7 @@ class KantorPerwakilanDemoSeeder extends Seeder
                 $office = $officesByCode[$data['kode']];
 
                 // Wilayah sudah menunjuk ke KP-nya masing-masing; di sini
-                // PA, petugas, FAT dan BAST yang mengikuti wilayahnya.
+                // PA, petugas, dan BAST yang mengikuti wilayahnya.
                 $regionIds = Region::query()
                     ->where('kantor_perwakilan_id', $office->id)
                     ->pluck('id');
@@ -81,7 +81,7 @@ class KantorPerwakilanDemoSeeder extends Seeder
                     ->whereIn('region_id', $regionIds)
                     ->update(['kantor_perwakilan_id' => $office->id]);
 
-                foreach (['fat_points', 'bast_documents'] as $table) {
+                foreach (['bast_documents'] as $table) {
                     DB::table($table)
                         ->whereIn('region_id', $regionIds)
                         ->update(['kantor_perwakilan_id' => $office->id]);

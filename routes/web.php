@@ -11,7 +11,6 @@ use App\Http\Controllers\Admin\BastController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\AuditLogController;
 use App\Http\Controllers\Admin\ReportsController;
-use App\Http\Controllers\Admin\FatPointController;
 use App\Http\Controllers\Admin\KantorPerwakilanController;
 use App\Http\Controllers\Admin\KendalaReasonController;
 use App\Http\Controllers\Admin\MonitoringController;
@@ -21,7 +20,6 @@ use App\Http\Controllers\Admin\PaymentController;
 use App\Http\Controllers\Admin\QcController;
 use App\Http\Controllers\Admin\QcRejectReasonController;
 use App\Http\Controllers\Admin\SettingsController;
-use App\Http\Controllers\Admin\SplitterController;
 use App\Http\Controllers\Petugas\TaskController;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -107,12 +105,6 @@ Route::middleware('auth')->group(function () {
         Route::resource('kantor-perwakilan', KantorPerwakilanController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['kantor-perwakilan' => 'kantorPerwakilan']);
-        Route::resource('fat-points', FatPointController::class)
-            ->only(['index', 'store', 'update', 'destroy'])
-            ->parameters(['fat-points' => 'fatPoint']);
-        Route::resource('splitters', SplitterController::class)
-            ->only(['index', 'store', 'update', 'destroy'])
-            ->parameters(['splitters' => 'splitter']);
         Route::resource('kendala-reasons', KendalaReasonController::class)
             ->only(['index', 'store', 'update', 'destroy'])
             ->parameters(['kendala-reasons' => 'kendalaReason']);
@@ -133,6 +125,7 @@ Route::middleware('auth')->group(function () {
         Route::patch('/assignments/{assignment}', [AssignmentController::class, 'reassign'])->name('assignments.reassign');
 
         Route::get('/qc', [QcController::class, 'index'])->name('qc.index');
+        Route::get('/qc/export', [QcController::class, 'export'])->name('qc.export');
         Route::get('/qc/{paOrder}', [QcController::class, 'show'])->name('qc.show');
         Route::post('/qc/{paOrder}/review', [QcController::class, 'review'])->name('qc.review');
         Route::patch('/qc/{paOrder}/sn', [QcController::class, 'updateSn'])->name('qc.sn');

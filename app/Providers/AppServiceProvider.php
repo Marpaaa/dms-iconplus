@@ -7,8 +7,6 @@ use App\Models\PaOrder;
 use App\Models\Region;
 use App\Models\Officer;
 use App\Models\KantorPerwakilan;
-use App\Models\FatPoint;
-use App\Models\Splitter;
 use App\Models\KendalaReason;
 use App\Models\QcRejectReason;
 use App\Models\SlaSetting;
@@ -32,7 +30,7 @@ class AppServiceProvider extends ServiceProvider
     {
         // Audit log otomatis untuk koreksi PA yang sudah DONE (Blueprint 11.3)
         PaOrder::observe(PaOrderObserver::class);
-        foreach ([Region::class, Officer::class, KantorPerwakilan::class, FatPoint::class, Splitter::class, KendalaReason::class, QcRejectReason::class, SlaSetting::class] as $model) {
+        foreach ([Region::class, Officer::class, KantorPerwakilan::class, KendalaReason::class, QcRejectReason::class, SlaSetting::class] as $model) {
             $model::observe(MasterDataAuditObserver::class);
         }
 

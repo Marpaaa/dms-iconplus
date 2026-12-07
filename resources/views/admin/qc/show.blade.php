@@ -58,8 +58,8 @@
         </div>
         <div class="page-panel p-4">
             <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Wilayah</p>
-            <p class="mt-2 truncate text-lg font-extrabold text-slate-900" title="{{ $paOrder->region?->kabupaten_kota ?? '' }}">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</p>
-            <p class="mt-0.5 truncate text-xs text-slate-400">{{ $paOrder->region?->kecamatan ?? '' }}{{ $paOrder->region?->kelurahan ? ' · ' . $paOrder->region->kelurahan : '' }}</p>
+            <p class="mt-2 truncate text-lg font-extrabold text-slate-900" title="{{ $paOrder->kabupaten_display ?? '' }}">{{ $paOrder->kabupaten_display ?? '-' }}</p>
+            <p class="mt-0.5 truncate text-xs text-slate-400">{{ $paOrder->kecamatan_display ?? '' }}{{ $paOrder->kelurahan_display ? ' · ' . $paOrder->kelurahan_display : '' }}</p>
         </div>
         <div class="page-panel p-4">
             <p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Petugas</p>

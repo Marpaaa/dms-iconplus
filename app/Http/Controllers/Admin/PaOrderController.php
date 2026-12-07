@@ -33,22 +33,19 @@ class PaOrderController extends Controller
                 $query->where(function ($query) use ($search) {
                     $query->where('pa_number', 'like', "%{$search}%")
                         ->orWhere('customer_id', 'like', "%{$search}%")
-                        ->orWhere('customer_name', 'like', "%{$search}%");
+                        ->orWhere('customer_name', 'like', "%{$search}%")
+                        ->orWhere('wilayah', 'like', "%{$search}%")
+                        ->orWhere('kecamatan', 'like', "%{$search}%")
+                        ->orWhere('kelurahan', 'like', "%{$search}%");
                 });
             })
             ->when($request->filled('status'), fn ($query) => $query->where('current_status', $request->input('status')))
             ->when($request->filled('geocode_status'), fn ($query) => $query->where('geocode_status', $request->input('geocode_status')))
-            ->when($request->filled('wilayah'), function ($query) use ($request) {
-                $wilayah = (string) $request->string('wilayah')->trim();
-
-                $query->where(function ($query) use ($wilayah) {
-                    $query->where('wilayah', $wilayah)
-                        ->orWhere(function ($query) use ($wilayah) {
-                            $query->whereNull('wilayah')
-                                ->whereHas('region', fn ($regionQuery) => $regionQuery->where('kabupaten_kota', $wilayah));
-                        });
-                });
-            })
+            ->wilayahParts(
+                $request->input('kabupaten', $request->input('wilayah')),
+                $request->input('kecamatan'),
+                $request->input('kelurahan')
+            )
             ->when($request->filled('kantor_perwakilan_id'), fn ($query) => $query->where('kantor_perwakilan_id', $request->integer('kantor_perwakilan_id')))
             ->when($request->filled('officer_id'), fn ($query) => $query->where('current_officer_id', $request->integer('officer_id')))
             ->when($request->filled('pa_date'), fn ($query) => $query->whereDate('pa_date', $request->input('pa_date')))
@@ -58,13 +55,9 @@ class PaOrderController extends Controller
         return view('admin.pa.index', [
             'paOrders' => $query->paginate($perPage)->withQueryString(),
             'perPage' => $perPage,
-            'wilayahOptions' => collect()
-                ->merge(PaOrder::query()->whereNotNull('wilayah')->distinct()->pluck('wilayah'))
-                ->merge(Region::query()->distinct()->pluck('kabupaten_kota'))
-                ->filter()
-                ->unique()
-                ->sort()
-                ->values(),
+            'kabupatenOptions' => $this->wilayahPartOptions('kabupaten'),
+            'kecamatanOptions' => $this->wilayahPartOptions('kecamatan'),
+            'kelurahanOptions' => $this->wilayahPartOptions('kelurahan'),
             'officers' => Officer::query()->where('is_active', true)->orderBy('name')->get(),
             'statuses' => [
                 PaOrder::STATUS_UNASSIGNED,
@@ -80,6 +73,28 @@ class PaOrderController extends Controller
             ],
             'kantorPerwakilans' => KantorPerwakilan::query()->orderBy('nama')->get(),
         ]);
+    }
+
+    /** Pilihan filter wilayah hasil pecahan "Kabupaten, Kecamatan, Kelurahan". */
+    private function wilayahPartOptions(string $part)
+    {
+        $options = collect();
+        PaOrder::query()
+            ->select(['wilayah', 'kecamatan', 'kelurahan'])
+            ->distinct()
+            ->get()
+            ->each(function (PaOrder $paOrder) use ($options, $part) {
+                $value = PaOrder::parseWilayahParts($paOrder->wilayah, $paOrder->kecamatan, $paOrder->kelurahan)[$part] ?? null;
+                if (filled($value)) {
+                    $options->push(trim((string) $value));
+                }
+            });
+
+        $regionColumn = $part === 'kabupaten' ? 'kabupaten_kota' : $part;
+        Region::query()->whereNotNull($regionColumn)->distinct()->pluck($regionColumn)
+            ->each(fn ($value) => filled($value) && trim((string) $value) !== '-' ? $options->push(trim((string) $value)) : null);
+
+        return $options->unique(fn ($value) => mb_strtolower($value))->sort()->values();
     }
 
     public function show(PaOrder $paOrder)
@@ -119,6 +134,7 @@ class PaOrderController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
+        $wilayah = PaOrder::normalizeWilayahInput($data['wilayah'] ?? null, $data['kecamatan'] ?? null, $data['kelurahan'] ?? null);
         $paOrder->update([
             'pa_number' => trim($data['pa_number']),
             'customer_id' => $data['customer_id'] ? trim($data['customer_id']) : null,
@@ -127,9 +143,9 @@ class PaOrderController extends Controller
             'contact_phone' => $data['contact_phone'] ? trim($data['contact_phone']) : null,
             'address' => $data['address'] ? trim($data['address']) : null,
             'notes' => $data['notes'] ? trim($data['notes']) : null,
-            'wilayah' => $data['wilayah'] ? trim($data['wilayah']) : null,
-            'kecamatan' => $data['kecamatan'] ? trim($data['kecamatan']) : null,
-            'kelurahan' => $data['kelurahan'] ? trim($data['kelurahan']) : null,
+            'wilayah' => $wilayah['wilayah'],
+            'kecamatan' => $wilayah['kecamatan'],
+            'kelurahan' => $wilayah['kelurahan'],
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'],
             'pa_date' => $data['pa_date'],
         ]);
@@ -191,15 +207,15 @@ class PaOrderController extends Controller
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Import PA');
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KECAMATAN', 'KELURAHAN', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
         $sheet->getStyle('1:1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'] as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 
         // Kolom TANGGAL PA: format YYYY-MM-DD supaya terbaca konsisten saat import.
-        $sheet->getStyle('J2:J500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
+        $sheet->getStyle('H2:H500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
 
         $petunjuk = $spreadsheet->createSheet();
         $petunjuk->setTitle('Petunjuk');
@@ -207,13 +223,13 @@ class PaOrderController extends Controller
             ['Cara pakai template ini'],
             ['1. Isi kolom NO PA dengan nomor PA (wajib, tidak boleh sama dengan yang sudah ada).'],
             ['2. Kolom ID PELANGGAN, ID PLN, TELEPON, ALAMAT, CATATAN, LATITUDE, dan LONGITUDE boleh dikosongkan.'],
-            ['3. Kolom WILAYAH, KECAMATAN, dan KELURAHAN diisi teks bebas (mis. Kota Bandung). Kalau dikosongkan, PA dibuat tanpa wilayah.'],
+            ['3. Kolom WILAYAH diisi format Kabupaten, Kecamatan, Kelurahan (mis. Sukabumi, Simpenan, Cidadap). Sistem otomatis memisahkannya menjadi kabupaten, kecamatan, dan kelurahan.'],
             ['4. Kolom KP diisi nama kota (Bandung / Tasikmalaya / Cirebon), kode (BDG/CRB/TSM), atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
             ['5. Kolom TANGGAL PA diisi tanggal (format YYYY-MM-DD, mis. 2026-12-06). Kalau dikosongkan, dipakai tanggal hari ini.'],
             ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) diisi koordinat pelanggan. Kalau diisi, koordinat langsung tersimpan — tidak perlu input manual di detail PA.'],
             ['7. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
             ['8. PA yang sudah ada akan dilewati dan dilaporkan.'],
-            ['9. File template lama (6 kolom) masih bisa diupload seperti biasa.'],
+            ['9. File template lama (6 kolom) dan template 13 kolom dengan KECAMATAN/KELURAHAN terpisah masih bisa diupload seperti biasa.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -236,7 +252,7 @@ class PaOrderController extends Controller
         $this->authorize('uploadPa');
 
         $request->validate([
-            'pa_file' => ['required', 'file', 'extensions:xlsx,xls,csv', 'max:2048'],
+            'pa_file' => ['required', 'file', 'extensions:xlsx,xls,csv', 'max:10240'],
         ]);
 
         try {
@@ -256,11 +272,11 @@ class PaOrderController extends Controller
         $kpMap = $this->kpMap();
         $existing = PaOrder::query()
             ->whereIn('pa_number', array_column($rows, 'pa_number'))
-            ->pluck('pa_number')
-            ->map(fn ($number) => mb_strtoupper(trim($number)))
-            ->all();
+            ->get()
+            ->keyBy(fn (PaOrder $paOrder) => mb_strtoupper(trim($paOrder->pa_number)));
 
         $created = 0;
+        $updated = 0;
         $skipped = [];
         $seen = [];
         foreach ($rows as $row) {
@@ -272,8 +288,37 @@ class PaOrderController extends Controller
             }
             $seen[$key] = true;
 
-            if (in_array($key, $existing, true)) {
-                $skipped[] = ['pa_number' => $number, 'alasan' => 'Sudah ada di Master Data PA'];
+            if ($existing->has($key)) {
+                // File yang sama boleh di-upload ulang untuk melengkapi
+                // koordinat dan memisahkan wilayah lama yang masih
+                // berbentuk "Kabupaten, Kecamatan, Kelurahan".
+                $paOrder = $existing->get($key);
+                $wilayah = PaOrder::normalizeWilayahInput($row['wilayah'], $row['kecamatan'], $row['kelurahan']);
+                $changes = [];
+                if ($paOrder->latitude === null && $row['latitude'] !== null) {
+                    $changes['latitude'] = $row['latitude'];
+                }
+                if ($paOrder->longitude === null && $row['longitude'] !== null) {
+                    $changes['longitude'] = $row['longitude'];
+                }
+                if (($changes['latitude'] ?? $paOrder->latitude) !== null
+                    && ($changes['longitude'] ?? $paOrder->longitude) !== null) {
+                    $changes['geocode_status'] = PaOrder::GEOCODE_STATUS_OK;
+                    $changes['geocode_error'] = null;
+                }
+                if (str_contains((string) $paOrder->wilayah, ',') || blank($paOrder->kecamatan) || blank($paOrder->kelurahan)) {
+                    foreach (['wilayah', 'kecamatan', 'kelurahan'] as $field) {
+                        if (filled($wilayah[$field]) && $paOrder->{$field} !== $wilayah[$field]) {
+                            $changes[$field] = $wilayah[$field];
+                        }
+                    }
+                }
+                if ($changes !== []) {
+                    $paOrder->update($changes);
+                    $updated++;
+                } else {
+                    $skipped[] = ['pa_number' => $number, 'alasan' => 'Sudah ada di Master Data PA'];
+                }
                 continue;
             }
 
@@ -287,6 +332,7 @@ class PaOrderController extends Controller
                 }
             }
 
+            $wilayah = PaOrder::normalizeWilayahInput($row['wilayah'], $row['kecamatan'], $row['kelurahan']);
             PaOrder::firstOrCreate(
                 ['pa_number' => $number],
                 [
@@ -296,12 +342,13 @@ class PaOrderController extends Controller
                     'contact_phone' => $row['contact_phone'],
                     'address' => $row['address'],
                     'notes' => $row['notes'],
-                    'wilayah' => $row['wilayah'],
-                    'kecamatan' => $row['kecamatan'],
-                    'kelurahan' => $row['kelurahan'],
+                    'wilayah' => $wilayah['wilayah'],
+                    'kecamatan' => $wilayah['kecamatan'],
+                    'kelurahan' => $wilayah['kelurahan'],
                     'kantor_perwakilan_id' => $kantor?->id,
                     'latitude' => $row['latitude'],
                     'longitude' => $row['longitude'],
+                    'geocode_status' => $row['latitude'] !== null && $row['longitude'] !== null ? PaOrder::GEOCODE_STATUS_OK : PaOrder::GEOCODE_STATUS_PENDING,
                     'pa_date' => $row['pa_date'] ?? now()->toDateString(),
                     'current_status' => PaOrder::STATUS_UNASSIGNED,
                 ]
@@ -310,6 +357,9 @@ class PaOrderController extends Controller
         }
 
         $message = $created . ' PA baru masuk Master Data PA.';
+        if ($updated > 0) {
+            $message .= ' ' . $updated . ' PA lama dilengkapi koordinat/wilayahnya.';
+        }
         if ($skipped !== []) {
             $message .= ' ' . count($skipped) . ' dilewati.';
         }
@@ -340,6 +390,7 @@ class PaOrderController extends Controller
             'notes' => ['nullable', 'string'],
         ]);
 
+        $wilayah = PaOrder::normalizeWilayahInput($data['wilayah'] ?? null, $data['kecamatan'] ?? null, $data['kelurahan'] ?? null);
         PaOrder::create([
             'pa_number' => trim($data['pa_number']),
             'customer_id' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : null,
@@ -348,13 +399,14 @@ class PaOrderController extends Controller
             'contact_phone' => filled($data['contact_phone'] ?? null) ? trim($data['contact_phone']) : null,
             'address' => filled($data['address'] ?? null) ? trim($data['address']) : null,
             'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
-            'wilayah' => filled($data['wilayah'] ?? null) ? trim($data['wilayah']) : null,
-            'kecamatan' => filled($data['kecamatan'] ?? null) ? trim($data['kecamatan']) : null,
-            'kelurahan' => filled($data['kelurahan'] ?? null) ? trim($data['kelurahan']) : null,
+            'wilayah' => $wilayah['wilayah'],
+            'kecamatan' => $wilayah['kecamatan'],
+            'kelurahan' => $wilayah['kelurahan'],
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'],
             'pa_date' => $data['pa_date'],
             'latitude' => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
+            'geocode_status' => filled($data['latitude'] ?? null) && filled($data['longitude'] ?? null) ? PaOrder::GEOCODE_STATUS_OK : PaOrder::GEOCODE_STATUS_PENDING,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
 

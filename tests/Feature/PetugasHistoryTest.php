@@ -378,7 +378,17 @@ class PetugasHistoryTest extends TestCase
         $this->actingAs($petugas)
             ->get(route('petugas.tasks.index'))
             ->assertOk()
+            ->assertSee('Revisi QC')
+            ->assertSee('Perlu perbaikan')
+            ->assertSee('Kerjakan Revisi')
             ->assertViewHas('tasks', fn ($tasks) => $tasks->contains('id', $paOrder->id));
+
+        $this->actingAs($petugas)
+            ->get(route('petugas.tasks.show', $paOrder))
+            ->assertOk()
+            ->assertSee('Revisi QC')
+            ->assertSee('Perlu perbaikan')
+            ->assertSee('Mulai Revisi');
 
         $this->actingAs($petugas)
             ->post(route('petugas.tasks.start', $paOrder))
@@ -882,7 +892,7 @@ class PetugasHistoryTest extends TestCase
         $this->assertDatabaseMissing('evidences', ['pa_id' => $paOrder->id, 'type' => 'kwh_meter']);
     }
 
-    public function test_cable_step_rejects_used_or_out_of_capacity_ports(): void
+    public function test_cable_step_saves_without_fat_or_splitter(): void
     {
         Storage::fake('public');
         Role::query()->create(['name' => 'petugas']);
@@ -891,68 +901,28 @@ class PetugasHistoryTest extends TestCase
             'is_active' => true,
         ]);
         $officer = \App\Models\Officer::factory()->create(['user_id' => $user->id, 'is_active' => true]);
-        $region = \App\Models\Region::create([
-            'kabupaten_kota' => 'Bandung',
-            'kecamatan' => 'Coblong',
-            'kelurahan' => 'Dago',
-        ]);
-        $fatPoint = \App\Models\FatPoint::create([
-            'kode_fat' => 'FAT-CLOSE-01',
-            'nama_fat' => 'FAT Dago',
-            'region_id' => $region->id,
-            'is_active' => true,
-        ]);
-        $splitter = \App\Models\Splitter::create([
-            'kode_splitter' => 'SPL-CLOSE-01',
-            'nama_splitter' => 'Splitter Dago',
-            'fat_point_id' => $fatPoint->id,
-            'capacity_port' => 4,
-            'total_port' => 4,
-            'is_active' => true,
-        ]);
-        PaOrder::factory()->create([
-            'region_id' => $region->id,
-            'splitter_id' => $splitter->id,
-            'port_number' => 1,
-            'current_status' => PaOrder::STATUS_DONE,
-        ]);
         $paOrder = PaOrder::factory()->create([
-            'region_id' => $region->id,
             'current_officer_id' => $officer->id,
             'current_status' => PaOrder::STATUS_ON_PROGRESS,
             'close_icrm_step' => 'STEP_2',
         ]);
-        $payload = [
-            'step_number' => 3,
-            'kabel_panjang_meter' => '0',
-            'foto_fat_terdekat' => UploadedFile::fake()->create('fat.jpg', 10, 'image/jpeg'),
-            'fat_point_id' => $fatPoint->id,
-            'splitter_id' => $splitter->id,
-        ];
 
         $this->actingAs($user)
-            ->from(route('petugas.tasks.show', $paOrder))
-            ->post(route('petugas.tasks.close-icrm', $paOrder), $payload + ['port_number' => 1])
-            ->assertRedirect(route('petugas.tasks.show', $paOrder))
-            ->assertSessionHasErrors('port_number');
-
-        $this->actingAs($user)
-            ->from(route('petugas.tasks.show', $paOrder))
-            ->post(route('petugas.tasks.close-icrm', $paOrder), $payload + ['port_number' => 5])
-            ->assertRedirect(route('petugas.tasks.show', $paOrder))
-            ->assertSessionHasErrors('port_number');
-
-        $this->actingAs($user)
-            ->post(route('petugas.tasks.close-icrm', $paOrder), $payload + ['port_number' => 2])
+            ->post(route('petugas.tasks.close-icrm', $paOrder), [
+                'step_number' => 3,
+                'kabel_panjang_meter' => '12.5',
+                'foto_fat_terdekat' => UploadedFile::fake()->create('kabel.jpg', 10, 'image/jpeg'),
+            ])
             ->assertRedirect(route('petugas.tasks.show', $paOrder));
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
-            'kabel_panjang_meter' => 0,
-            'fat_point_id' => $fatPoint->id,
-            'splitter_id' => $splitter->id,
-            'port_number' => 2,
+            'kabel_panjang_meter' => '12.50',
             'close_icrm_step' => 'STEP_3',
+        ]);
+        $this->assertDatabaseHas('evidences', [
+            'pa_id' => $paOrder->id,
+            'type' => 'fat_terdekat',
         ]);
     }
 

@@ -109,8 +109,8 @@
 						<input type="text" name="address" value="{{ old('address') }}" placeholder="Alamat pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>
 					<div>
-						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Wilayah</label>
-						<input type="text" name="wilayah" value="{{ old('wilayah') }}" placeholder="Kabupaten/kota (mis. Kota Bandung)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kabupaten / Wilayah</label>
+						<input type="text" name="wilayah" value="{{ old('wilayah') }}" placeholder="Kabupaten, Kecamatan, Kelurahan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>
 					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kecamatan</label>
@@ -163,12 +163,12 @@
 				<option value="{{ $status }}" @selected(request('geocode_status') === $status)>{{ $label }}</option>
 			@endforeach
 		</select>
-		<select name="wilayah" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
-			<option value="">Semua wilayah</option>
-			@foreach ($wilayahOptions as $wilayahOption)
-				<option value="{{ $wilayahOption }}" @selected(request('wilayah') === $wilayahOption)>{{ $wilayahOption }}</option>
-			@endforeach
-		</select>
+		<input type="search" name="kabupaten" value="{{ request('kabupaten', request('wilayah')) }}" list="master-kabupaten-options" autocomplete="off" placeholder="Kabupaten" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
+		<input type="search" name="kecamatan" value="{{ request('kecamatan') }}" list="master-kecamatan-options" autocomplete="off" placeholder="Kecamatan" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
+		<input type="search" name="kelurahan" value="{{ request('kelurahan') }}" list="master-kelurahan-options" autocomplete="off" placeholder="Kelurahan" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
+		<datalist id="master-kabupaten-options">@foreach ($kabupatenOptions as $option)<option value="{{ $option }}"></option>@endforeach</datalist>
+		<datalist id="master-kecamatan-options">@foreach ($kecamatanOptions as $option)<option value="{{ $option }}"></option>@endforeach</datalist>
+		<datalist id="master-kelurahan-options">@foreach ($kelurahanOptions as $option)<option value="{{ $option }}"></option>@endforeach</datalist>
 		<select name="kantor_perwakilan_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua KP</option>
 			@foreach ($kantorPerwakilans as $kantor)
@@ -200,7 +200,9 @@
 						<th class="px-5 py-3 font-medium">No PA</th>
 						<th class="px-5 py-3 font-medium">ID Pelanggan</th>
 						<th class="px-5 py-3 font-medium">ID PLN</th>
-						<th class="px-5 py-3 font-medium">Wilayah</th>
+						<th class="px-5 py-3 font-medium">Kabupaten</th>
+						<th class="px-5 py-3 font-medium">Kecamatan</th>
+						<th class="px-5 py-3 font-medium">Kelurahan</th>
 						<th class="px-5 py-3 font-medium">Petugas</th>
 						<th class="px-5 py-3 font-medium">Tanggal PA</th>
 						<th class="px-5 py-3 font-medium">Status</th>
@@ -217,7 +219,9 @@
 							</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
 							<td class="px-5 py-4 font-mono text-sm text-slate-700">{{ $paOrder->id_pln ?? '-' }}</td>
-							<td class="px-5 py-4 text-slate-500">{{ $paOrder->wilayah_display ?? '-' }}</td>
+							<td class="px-5 py-4 text-slate-500">{{ $paOrder->kabupaten_display ?? '-' }}</td>
+							<td class="px-5 py-4 text-slate-500">{{ $paOrder->kecamatan_display ?? '-' }}</td>
+							<td class="px-5 py-4 text-slate-500">{{ $paOrder->kelurahan_display ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status !== \App\Models\PaOrder::STATUS_UNASSIGNED ? ($paOrder->currentOfficer?->name ?? '-') : '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->pa_date?->format('d/m/Y') ?? '-' }}</td>
 							<td class="px-5 py-4"><x-badge-status :status="$paOrder->current_status" /></td>
@@ -237,7 +241,7 @@
 							<td class="px-5 py-4 text-right"><a href="{{ route('admin.pa.show', $paOrder) }}" class="inline-flex items-center rounded-lg bg-sky-50 px-2.5 py-1.5 text-sm font-semibold text-sky-700 hover:bg-sky-100">Detail</a></td>
 						</tr>
 					@empty
-						<tr><td colspan="9" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
+						<tr><td colspan="11" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
 					@endforelse
 				</tbody>
 			</table>

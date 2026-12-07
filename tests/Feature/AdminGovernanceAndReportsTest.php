@@ -167,9 +167,15 @@ class AdminGovernanceAndReportsTest extends TestCase
             'kantor_perwakilan_id' => $office->id,
         ]);
         SlaSetting::current()->update(['bast_number_format' => '{kp_code}-{year}-{sequence}/BAST']);
+        $officer = \App\Models\Officer::factory()->create([
+            'region_id' => $region->id,
+            'kantor_perwakilan_id' => $office->id,
+            'is_active' => true,
+        ]);
         $paOrder = PaOrder::factory()->create([
             'region_id' => $region->id,
             'kantor_perwakilan_id' => $office->id,
+            'current_officer_id' => $officer->id,
             'qc_status' => PaOrder::QC_STATUS_PASSED,
             'current_status' => PaOrder::QC_STATUS_PASSED,
         ]);
@@ -177,6 +183,7 @@ class AdminGovernanceAndReportsTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.bast.generate'), [
                 'kantor_perwakilan_id' => $office->id,
+                'officer_id' => $officer->id,
                 'pa_ids' => [$paOrder->id],
             ])
             ->assertRedirect();

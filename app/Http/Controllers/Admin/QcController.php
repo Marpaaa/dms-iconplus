@@ -3,11 +3,19 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\QcRejectReason;
 use App\Support\PaginationOptions;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Worksheet\Drawing;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class QcController extends Controller
 {
@@ -85,6 +93,9 @@ class QcController extends Controller
             'reviewed' => 'Sudah QC',
         ];
 
+        $officers = Officer::query()->orderBy('name')->get();
+        $selectedOfficerId = $request->integer('officer_id') ?: null;
+
         return view('admin.qc.index', compact(
             'results',
             'search',
@@ -92,7 +103,181 @@ class QcController extends Controller
             'perPage',
             'categories',
             'categoryCounts',
+            'officers',
+            'selectedOfficerId',
         ));
+    }
+
+    /**
+     * Export data QC satu petugas ke Excel. Kolomnya No PA, ID
+     * Pelanggan, Nama Pelanggan, lalu gambar terbaru per bagian
+     * (K3 awal, ONT, kabel/jaringan, KWH, K3 akhir, BA, kendala).
+     * Gambar ditempel sebagai thumbnail supaya file tetap ringan.
+     */
+    public function export(Request $request)
+    {
+        $validated = $request->validate([
+            'officer_id' => ['required', 'integer', 'exists:officers,id'],
+        ]);
+
+        $officer = Officer::findOrFail($validated['officer_id']);
+        $sections = PaOrder::requiredEvidenceLabels() + ['kendala' => 'Foto Kendala'];
+
+        $paOrders = PaOrder::query()
+            ->where('current_officer_id', $officer->id)
+            ->where(function ($query) {
+                $query->whereNotNull('qc_status')
+                    ->orWhereNotNull('completed_at')
+                    ->orWhereIn('current_status', [
+                        PaOrder::STATUS_DONE,
+                        PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+                        PaOrder::QC_STATUS_PASSED,
+                        PaOrder::QC_STATUS_REJECTED,
+                        PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
+                        PaOrder::BLUEPRINT_STATUS_BAST_VOID,
+                        PaOrder::BLUEPRINT_STATUS_PAID,
+                    ]);
+            })
+            ->with(['evidences' => fn ($query) => $query->orderByDesc('id')])
+            ->orderBy('pa_number')
+            ->get();
+
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Export QC');
+
+        $headers = array_merge(['No PA', 'ID Pelanggan', 'Nama Pelanggan'], array_values($sections));
+        $lastColumn = $sheet->getCellByColumnAndRow(count($headers), 1)->getColumn();
+
+        $sheet->mergeCells('A1:' . $lastColumn . '1');
+        $sheet->setCellValue('A1', 'Export Data QC — ' . $officer->name);
+        $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+        $sheet->mergeCells('A2:' . $lastColumn . '2');
+        $sheet->setCellValue('A2', 'Petugas: ' . $officer->name . ' · Total PA: ' . $paOrders->count() . ' · Diekspor: ' . now()->format('d/m/Y H:i'));
+        $sheet->getStyle('A2')->getFont()->setSize(10)->getColor()->setRGB('64748B');
+
+        $sheet->fromArray([$headers], null, 'A4');
+        $sheet->getStyle('A4:' . $lastColumn . '4')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '0F4C81']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER, 'wrapText' => true],
+        ]);
+        $sheet->getRowDimension(4)->setHeight(34);
+        $sheet->freezePane('D5');
+        $sheet->setAutoFilter('A4:' . $lastColumn . '4');
+        $sheet->getColumnDimension('A')->setWidth(24);
+        $sheet->getColumnDimension('B')->setWidth(22);
+        $sheet->getColumnDimension('C')->setWidth(30);
+        for ($column = 4; $column <= count($headers); $column++) {
+            $sheet->getColumnDimensionByColumn($column)->setWidth(21);
+        }
+
+        $tempPaths = [];
+        $row = 5;
+        foreach ($paOrders as $paOrder) {
+            $sheet->setCellValueByColumnAndRow(1, $row, $paOrder->pa_number);
+            $sheet->setCellValueByColumnAndRow(2, $row, $paOrder->customer_id ?: '-');
+            $sheet->setCellValueByColumnAndRow(3, $row, $paOrder->customer_name ?: '-');
+            $sheet->getStyle('A' . $row . ':C' . $row)->getAlignment()
+                ->setVertical(Alignment::VERTICAL_CENTER)
+                ->setWrapText(true);
+            $sheet->getRowDimension($row)->setHeight(82);
+
+            $latestEvidence = $paOrder->evidences->groupBy('type')->map(fn ($items) => $items->first());
+            $column = 4;
+            foreach (array_keys($sections) as $type) {
+                $cell = $sheet->getCellByColumnAndRow($column, $row)->getCoordinate();
+                $evidence = $latestEvidence->get($type);
+
+                if (! $evidence) {
+                    $sheet->setCellValue($cell, '-');
+                } else {
+                    $relativePath = preg_replace('#^public/#', '', ltrim((string) $evidence->file_path, '/')) ?? '';
+                    $absolutePath = $relativePath !== '' ? Storage::disk('public')->path($relativePath) : '';
+
+                    if ($absolutePath === '' || ! is_file($absolutePath)) {
+                        $sheet->setCellValue($cell, 'File tidak ditemukan');
+                    } elseif (@getimagesize($absolutePath) !== false) {
+                        $imagePath = $this->qcExportThumbnail($absolutePath, $tempPaths);
+                        $drawing = new Drawing();
+                        $drawing->setName($sections[$type] . ' ' . $paOrder->pa_number);
+                        $drawing->setDescription($sections[$type]);
+                        $drawing->setPath($imagePath);
+                        $drawing->setCoordinates($cell);
+                        $drawing->setOffsetX(6);
+                        $drawing->setOffsetY(5);
+                        $drawing->setWidth(132);
+                        $drawing->setHeight(96);
+                        $drawing->setWorksheet($sheet);
+                    } else {
+                        $sheet->setCellValue($cell, 'PDF');
+                        $sheet->getCell($cell)->getHyperlink()->setUrl(route('evidence.show', $evidence));
+                        $sheet->getStyle($cell)->getFont()->setUnderline(true)->getColor()->setRGB('0369A1');
+                    }
+                }
+
+                $sheet->getStyle($cell)->getAlignment()
+                    ->setHorizontal(Alignment::HORIZONTAL_CENTER)
+                    ->setVertical(Alignment::VERTICAL_CENTER)
+                    ->setWrapText(true);
+                $column++;
+            }
+            $row++;
+        }
+
+        if ($paOrders->isEmpty()) {
+            $sheet->mergeCells('A5:' . $lastColumn . '5');
+            $sheet->setCellValue('A5', 'Belum ada data QC untuk petugas ini.');
+        }
+
+        $filename = 'export-qc-' . Str::slug($officer->name) . '-' . now()->format('Ymd-His') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet, $tempPaths) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+            foreach ($tempPaths as $tempPath) {
+                @unlink($tempPath);
+            }
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    /** Buat thumbnail JPEG kecil agar export tidak membengkak oleh foto asli. */
+    private function qcExportThumbnail(string $absolutePath, array &$tempPaths): string
+    {
+        if (! function_exists('imagecreatefromstring') || ! function_exists('imagejpeg')) {
+            return $absolutePath;
+        }
+
+        $contents = @file_get_contents($absolutePath);
+        $source = $contents !== false ? @imagecreatefromstring($contents) : false;
+        if ($source === false) {
+            return $absolutePath;
+        }
+
+        $width = imagesx($source);
+        $height = imagesy($source);
+        $scale = min(360 / max($width, 1), 270 / max($height, 1), 1);
+        $thumbWidth = max(1, (int) round($width * $scale));
+        $thumbHeight = max(1, (int) round($height * $scale));
+        $thumb = imagecreatetruecolor($thumbWidth, $thumbHeight);
+        $white = imagecolorallocate($thumb, 255, 255, 255);
+        imagefill($thumb, 0, 0, $white);
+        imagecopyresampled($thumb, $source, 0, 0, 0, 0, $thumbWidth, $thumbHeight, $width, $height);
+
+        $tempPath = tempnam(sys_get_temp_dir(), 'qc-export-') . '.jpg';
+        imagejpeg($thumb, $tempPath, 78);
+        imagedestroy($source);
+        imagedestroy($thumb);
+
+        if (! is_file($tempPath)) {
+            return $absolutePath;
+        }
+
+        $tempPaths[] = $tempPath;
+
+        return $tempPath;
     }
 
     public function show(PaOrder $paOrder)
@@ -196,7 +381,7 @@ class QcController extends Controller
 
             $paOrder->update([
                 'qc_status' => PaOrder::QC_STATUS_REJECTED,
-                'qc_note' => $validated['qc_note'] ?? 'Checklist QC belum lengkap.',
+                'qc_note' => filled($validated['qc_note'] ?? null) ? trim((string) $validated['qc_note']) : $rejectMessage,
                 'qc_reject_reason_id' => $validated['reason_id'] ?? null,
                 'current_status' => PaOrder::QC_STATUS_REJECTED,
                 'qc_checklist' => $qcChecklist,

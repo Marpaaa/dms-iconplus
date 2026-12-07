@@ -31,6 +31,20 @@
         @endforeach
     </div>
 
+    <form method="GET" action="{{ route('admin.qc.export') }}" class="page-panel mb-5 flex flex-col gap-3 p-4 lg:flex-row lg:items-end">
+        <div class="min-w-[260px] flex-1">
+            <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Export Data QC per Petugas</label>
+            <select name="officer_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+                <option value="">Pilih petugas</option>
+                @foreach($officers as $officer)
+                    <option value="{{ $officer->id }}" @selected($selectedOfficerId === $officer->id)>{{ $officer->name }}{{ $officer->employee_code ? ' · ' . $officer->employee_code : '' }}</option>
+                @endforeach
+            </select>
+            <p class="mt-1 text-xs text-slate-400">Excel berisi No PA, ID Pelanggan, Nama Pelanggan, dan gambar per bagian.</p>
+        </div>
+        <button class="rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-emerald-700">Export Excel</button>
+    </form>
+
     <form method="GET" action="{{ route('admin.qc.index') }}" class="page-panel mb-5 flex flex-col gap-3 p-4 lg:flex-row">
         <input type="hidden" name="filter" value="{{ $filter }}">
         <input name="q" value="{{ $search }}" placeholder="Cari ID pelanggan, No PA, atau nama pelanggan..." class="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white">
@@ -68,7 +82,7 @@
                             <td class="px-5 py-4 font-semibold text-slate-800">{{ $paOrder->pa_number }}</td>
                             <td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_id ?? '-' }}</td>
                             <td class="px-5 py-4 text-slate-500">{{ $paOrder->customer_name ?? '-' }}</td>
-                            <td class="px-5 py-4 text-slate-500">{{ $paOrder->region?->kabupaten_kota ?? '-' }}</td>
+                            <td class="px-5 py-4 text-slate-500">{{ $paOrder->wilayah_display ?? '-' }}</td>
                             <td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status }}</td>
                             <td class="px-5 py-4">
                                 @if($paOrder->qc_status === 'PASSED' || $paOrder->current_status === 'PASSED')

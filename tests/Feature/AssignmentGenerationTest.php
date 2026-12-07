@@ -550,4 +550,69 @@ class AssignmentGenerationTest extends TestCase
             ->assertSeeInOrder(['PA-DEKAT-002', 'PA-TANPA-KOORD'])
             ->assertSee('Tanpa koordinat');
     }
+
+    public function test_unassigned_list_filters_wilayah_parts_and_selects_all_filtered(): void
+    {
+        $admin = $this->adminUser();
+        $office = KantorPerwakilan::create(['nama' => 'KP Bandung', 'kode' => 'BDG']);
+        $matchA = PaOrder::factory()->create([
+            'pa_number' => 'PA-WILAYAH-A',
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'wilayah' => 'Sukabumi, Simpenan, Cidadap',
+            'kecamatan' => null,
+            'kelurahan' => null,
+        ]);
+        $matchB = PaOrder::factory()->create([
+            'pa_number' => 'PA-WILAYAH-B',
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'wilayah' => 'Sukabumi',
+            'kecamatan' => 'Simpenan',
+            'kelurahan' => 'Cidadap',
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-WILAYAH-C',
+            'kantor_perwakilan_id' => $office->id,
+            'current_status' => PaOrder::STATUS_UNASSIGNED,
+            'wilayah' => 'Cianjur, Cilaku, Sindangsari',
+            'kecamatan' => null,
+            'kelurahan' => null,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.assignments.index', [
+                'kantor_perwakilan_id' => $office->id,
+                'kabupaten' => 'Sukabumi',
+                'kecamatan' => 'Simpenan',
+                'kelurahan' => 'Cidadap',
+            ]))
+            ->assertOk()
+            ->assertSee('PA-WILAYAH-A')
+            ->assertSee('PA-WILAYAH-B')
+            ->assertDontSee('PA-WILAYAH-C')
+            ->assertSee('Pilih semua yang tampil')
+            ->assertSee('Pilih semua hasil filter');
+
+        $this->actingAs($admin)
+            ->post(route('admin.assignments.add-to-batch'), [
+                'kantor_perwakilan_id' => $office->id,
+                'select_all_filtered' => 1,
+                'kabupaten' => 'Sukabumi',
+                'kecamatan' => 'Simpenan',
+                'kelurahan' => 'Cidadap',
+            ])
+            ->assertRedirect(route('admin.assignments.index', [
+                'kantor_perwakilan_id' => $office->id,
+                'kabupaten' => 'Sukabumi',
+                'kecamatan' => 'Simpenan',
+                'kelurahan' => 'Cidadap',
+            ]))
+            ->assertSessionHas('status', '2 PA ditambahkan ke batch.');
+
+        $this->assertEqualsCanonicalizing(
+            [$matchA->id, $matchB->id],
+            session('assignment_batch.pa_ids')
+        );
+    }
 }

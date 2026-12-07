@@ -23,8 +23,6 @@
             ['key' => 'petugas', 'label' => 'Master Petugas', 'route' => 'admin.petugas.index', 'icon' => 'users'],
             ['key' => 'accounts', 'label' => 'Manajemen Akun', 'route' => 'admin.accounts.index', 'icon' => 'key'],
             ['key' => 'kantor', 'label' => 'Kantor Perwakilan', 'route' => 'admin.kantor-perwakilan.index', 'icon' => 'location'],
-            ['key' => 'fat', 'label' => 'Master FAT', 'route' => 'admin.fat-points.index', 'icon' => 'location'],
-            ['key' => 'splitter', 'label' => 'Master Splitter', 'route' => 'admin.splitters.index', 'icon' => 'network'],
         ]],
         ['title' => 'Laporan & Pengaturan', 'items' => [
             ['key' => 'aging', 'label' => 'Laporan Aging & SLA', 'route' => 'laporan.aging', 'icon' => 'clock'],
@@ -124,3 +122,4 @@
         <span x-show="sidebarCollapsed" x-cloak title="Tersambung ke database" class="mx-auto block h-2 w-2 rounded-full bg-emerald-400"></span>
     </div>
 </aside>
+

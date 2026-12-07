@@ -99,7 +99,7 @@ class GenerateDummyEvidenceCommand extends Command
             'k3_awal' => 'K3 Awal',
             'ont_depan' => 'ONT Depan',
             'ont_belakang_sn' => 'ONT Belakang SN',
-            'fat_terdekat' => 'FAT Terdekat',
+            'fat_terdekat' => 'Kabel/Jaringan',
             'kwh_meter' => 'KWH Meter',
             'k3_akhir' => 'K3 Akhir',
             'ba_pengambilan_perangkat' => 'BA Pengambilan Perangkat',

@@ -21,12 +21,44 @@
             </div>
         </x-mobile.card>
 
+        @if ($paOrder->qc_status === \App\Models\PaOrder::QC_STATUS_REJECTED)
+            @php
+                $failedQcChecks = collect($paOrder->qc_checklist ?? [])
+                    ->filter(fn ($passed) => ! $passed)
+                    ->keys()
+                    ->map(fn ($key) => \App\Models\PaOrder::blueprintQcChecklist()[$key] ?? $key)
+                    ->values();
+            @endphp
+            <x-mobile.card class="border border-rose-200 bg-rose-50 p-5 text-rose-950">
+                <p class="text-[10px] font-extrabold uppercase tracking-[0.12em] text-rose-500">Revisi QC</p>
+                <h2 class="mt-2 text-lg font-extrabold">{{ $paOrder->qcRejectReason?->label ?? 'QC ditolak' }}</h2>
+                @if ($paOrder->qc_note)
+                    <p class="mt-2 break-words text-sm leading-6">{{ $paOrder->qc_note }}</p>
+                @endif
+                @if ($failedQcChecks->isNotEmpty())
+                    <div class="mt-3 rounded-2xl bg-white/70 p-3">
+                        <p class="text-xs font-extrabold uppercase tracking-wide text-rose-500">Bagian yang harus diperbaiki</p>
+                        <ul class="mt-2 list-disc space-y-1 pl-5 text-sm font-semibold">
+                            @foreach ($failedQcChecks as $failedQcCheck)
+                                <li>{{ $failedQcCheck }}</li>
+                            @endforeach
+                        </ul>
+                    </div>
+                @endif
+                <p class="mt-3 text-xs leading-5 text-rose-800">Tekan Mulai Revisi, ulangi checklist Close ICRM, lalu kirim ulang untuk QC.</p>
+            </x-mobile.card>
+        @endif
+
         <x-mobile.card class="p-5">
             <x-mobile.page-header eyebrow="Ringkasan pelanggan" title="Informasi PA" />
             <dl class="mt-4 divide-y divide-slate-100">
                 <div class="flex items-start justify-between gap-4 py-3">
-                    <dt class="shrink-0 text-sm text-slate-500">Wilayah</dt>
-                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $paOrder->wilayah_display ?: '-' }}</dd>
+                    <dt class="shrink-0 text-sm text-slate-500">Kabupaten</dt>
+                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $paOrder->kabupaten_display ?: '-' }}</dd>
+                </div>
+                <div class="flex items-start justify-between gap-4 py-3">
+                    <dt class="shrink-0 text-sm text-slate-500">Kecamatan / Kelurahan</dt>
+                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $paOrder->kecamatan_display ?: '-' }} / {{ $paOrder->kelurahan_display ?: '-' }}</dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3">
                     <dt class="shrink-0 text-sm text-slate-500">Alamat</dt>
@@ -86,7 +118,7 @@
                     <form method="POST" action="{{ route('petugas.tasks.start', $paOrder) }}">
                         @csrf
                         <x-mobile.btn-primary type="submit" class="w-full px-2 text-xs">
-                            {{ $paOrder->current_status === \App\Models\PaOrder::QC_STATUS_REJECTED ? 'Mulai Ulang' : 'Mulai' }}
+                            {{ $paOrder->current_status === \App\Models\PaOrder::QC_STATUS_REJECTED ? 'Mulai Revisi' : 'Mulai' }}
                         </x-mobile.btn-primary>
                     </form>
                 @endcan
@@ -225,38 +257,7 @@
                             <label class="block text-sm font-bold text-slate-800" for="kabel-panjang-meter">Panjang kabel (meter)
                                 <input id="kabel-panjang-meter" type="number" name="kabel_panjang_meter" min="0" step="0.01" value="{{ old('kabel_panjang_meter', $paOrder->kabel_panjang_meter ?? 0) }}" required class="mt-1">
                             </label>
-                            <x-mobile.file-upload id="foto-fat-terdekat" name="foto_fat_terdekat" label="Foto FAT terdekat" required />
-                            <label class="block text-sm font-bold text-slate-800" for="fat-point-select">FAT
-                                <select id="fat-point-select" name="fat_point_id" required class="mt-1">
-                                    <option value="">Pilih FAT</option>
-                                    @foreach ($fatPoints as $fatPoint)
-                                        <option value="{{ $fatPoint->id }}" @selected((string) old('fat_point_id', $paOrder->fat_point_id) === (string) $fatPoint->id)>{{ $fatPoint->kode_fat }} — {{ $fatPoint->nama_fat }}</option>
-                                    @endforeach
-                                </select>
-                            </label>
-                            <label class="block text-sm font-bold text-slate-800" for="splitter-select">Splitter
-                                <select id="splitter-select" name="splitter_id" required class="mt-1">
-                                    <option value="">Pilih splitter</option>
-                                    @foreach ($fatPoints as $fatPoint)
-                                        @foreach ($fatPoint->splitters as $splitter)
-                                            <option value="{{ $splitter->id }}" data-fat="{{ $fatPoint->id }}" @selected((string) old('splitter_id', $paOrder->splitter_id) === (string) $splitter->id)>{{ $splitter->kode_splitter }}</option>
-                                        @endforeach
-                                    @endforeach
-                                </select>
-                            </label>
-                            <label class="block text-sm font-bold text-slate-800" for="port-select">Port
-                                <select id="port-select" name="port_number" required class="mt-1">
-                                    <option value="">Pilih port tersedia</option>
-                                    @foreach ($fatPoints as $fatPoint)
-                                        @foreach ($fatPoint->splitters as $splitter)
-                                            @php $usedPorts = $splitter->paOrders->pluck('port_number')->map(fn ($port) => (int) $port)->all(); @endphp
-                                            @for ($port = 1; $port <= $splitter->capacity_port; $port++)
-                                                <option value="{{ $port }}" data-splitter="{{ $splitter->id }}" @disabled(in_array($port, $usedPorts, true)) @selected((string) old('port_number', $paOrder->port_number) === (string) $port && (string) old('splitter_id', $paOrder->splitter_id) === (string) $splitter->id)>{{ $splitter->kode_splitter }} / Port {{ $port }}{{ in_array($port, $usedPorts, true) ? ' (terpakai)' : '' }}</option>
-                                            @endfor
-                                        @endforeach
-                                    @endforeach
-                                </select>
-                            </label>
+                            <x-mobile.file-upload id="foto-fat-terdekat" name="foto_fat_terdekat" label="Foto kabel/jaringan" required />
                         @elseif ($currentStep === 4)
                             <div class="rounded-2xl bg-slate-50 p-4">
                                 <p class="text-xs font-extrabold uppercase tracking-wide text-slate-500">ID PLN dari Plan Harian</p>
