@@ -953,7 +953,7 @@ class PetugasHistoryTest extends TestCase
         ]);
     }
 
-    public function test_signed_pickup_document_completes_pa_and_keeps_route_context_for_next_task(): void
+    public function test_signed_pickup_document_completes_pa_and_returns_to_task_list_for_manual_next_selection(): void
     {
         Storage::fake('public');
         Role::query()->create(['name' => 'petugas']);
@@ -1001,7 +1001,7 @@ class PetugasHistoryTest extends TestCase
                 'receiver_name' => 'Pelanggan Penerima',
                 'ba_pengambilan_perangkat' => UploadedFile::fake()->create('ba-pengambilan.pdf', 20, 'application/pdf'),
             ])
-            ->assertRedirect(route('petugas.tasks.show', $nextPa) . '?lat=-6.9&lng=107.62');
+            ->assertRedirect(route('petugas.tasks.index') . '?lat=-6.9&lng=107.62');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $currentPa->id,
@@ -1016,7 +1016,7 @@ class PetugasHistoryTest extends TestCase
         ]);
     }
 
-    public function test_reporting_kendala_continues_from_blocked_pa_coordinates(): void
+    public function test_reporting_kendala_returns_to_task_list_for_manual_next_selection(): void
     {
         Role::query()->create(['name' => 'petugas']);
         $user = User::factory()->create([
@@ -1062,7 +1062,7 @@ class PetugasHistoryTest extends TestCase
                 'lng' => 107.61,
                 'accuracy' => 12,
             ])
-            ->assertRedirect(route('petugas.tasks.show', $nextPa) . '?lat=-6.9&lng=107.62');
+            ->assertRedirect(route('petugas.tasks.index') . '?lat=-6.9&lng=107.62');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $blockedPa->id,

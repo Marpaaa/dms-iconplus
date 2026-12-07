@@ -493,7 +493,7 @@ class TaskController extends Controller
         );
 
         if ($stepNumber === 6) {
-            return $this->redirectToTaskContinuation($request, $paOrder, "PA {$paOrder->pa_number} selesai dan masuk antrean QC.");
+            return $this->redirectToTaskList($request, $paOrder, "PA {$paOrder->pa_number} selesai dan masuk antrean QC.");
         }
 
         return redirect($this->routeWithLocationQuery($request, 'petugas.tasks.show', $paOrder))
@@ -544,40 +544,18 @@ class TaskController extends Controller
         return $url . (str_contains($url, '?') ? '&' : '?') . http_build_query($query);
     }
 
-    private function redirectToTaskContinuation(Request $request, PaOrder $paOrder, string $statusMessage)
+    private function redirectToTaskList(Request $request, PaOrder $paOrder, string $statusMessage)
     {
+        // Setelah satu PA selesai/kendala, petugas kembali ke daftar
+        // tugas dan memilih PA berikutnya secara manual.
+        $redirectRoute = route('petugas.tasks.index');
         $lastStopCoordinates = $this->taskCoordinates($paOrder);
-        $originLat = $lastStopCoordinates['lat'] ?? $this->normalizeCoordinate($request->input('lat'), -90, 90);
-        $originLng = $lastStopCoordinates['lng'] ?? $this->normalizeCoordinate($request->input('lng'), -180, 180);
+        $query = $lastStopCoordinates !== null
+            ? ['lat' => $lastStopCoordinates['lat'], 'lng' => $lastStopCoordinates['lng']]
+            : $this->taskLocationQuery($request);
 
-        $nextTask = PaOrder::query()
-            ->where('current_officer_id', $request->user()->officer?->id)
-            ->whereIn('current_status', [PaOrder::STATUS_ASSIGNED, PaOrder::STATUS_ON_PROGRESS, PaOrder::QC_STATUS_REJECTED])
-            ->whereKeyNot($paOrder->id)
-            ->with(['region', 'currentOfficer.kantorPerwakilan'])
-            ->get();
-
-        if ($originLat !== null && $originLng !== null) {
-            $nextTask = RouteOrderingService::orderByRoute(
-                $nextTask,
-                $originLat,
-                $originLng,
-                fn (PaOrder $task) => $this->taskCoordinates($task)
-            );
-        }
-
-        $locationRoute = $nextTask->first();
-        $redirectRoute = $locationRoute !== null ? route('petugas.tasks.show', $locationRoute) : route('petugas.tasks.index');
-
-        $query = $this->taskLocationQuery($request);
-        if ($lastStopCoordinates !== null) {
-            $query = [
-                'lat' => $lastStopCoordinates['lat'],
-                'lng' => $lastStopCoordinates['lng'],
-            ];
-        }
         if ($query !== []) {
-            $redirectRoute .= (str_contains($redirectRoute, '?') ? '&' : '?') . http_build_query($query);
+            $redirectRoute .= '?' . http_build_query($query);
         }
 
         return redirect($redirectRoute)->with('status', $statusMessage);
@@ -658,7 +636,7 @@ class TaskController extends Controller
             "PA {$paOrder->pa_number} dilaporkan kendala: {$data['notes']}"
         );
 
-        return $this->redirectToTaskContinuation($request, $paOrder, "PA {$paOrder->pa_number} dilaporkan kendala.");
+        return $this->redirectToTaskList($request, $paOrder, "PA {$paOrder->pa_number} dilaporkan kendala.");
     }
 
     public function report(Request $request)
