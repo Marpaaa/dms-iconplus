@@ -9,15 +9,15 @@ use App\Models\Region;
 use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use Tests\TestCase;
 
 class PaymentAndMonitoringFlowTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_invalid_payment_batch_rolls_back_and_removes_uploaded_proof(): void
+    public function test_invalid_payment_batch_rolls_back(): void
     {
         Storage::fake('local');
         $admin = User::factory()->create([
@@ -36,9 +36,6 @@ class PaymentAndMonitoringFlowTest extends TestCase
             ->from(route('admin.payments.index'))
             ->post(route('admin.payments.batches.store'), [
                 'officer_id' => $officer->id,
-                'payment_date' => now()->toDateString(),
-                'method' => 'BANK_TRANSFER',
-                'proof_file' => UploadedFile::fake()->create('bukti.pdf', 10, 'application/pdf'),
                 'pa_ids' => [$paOrder->id],
             ])
             ->assertRedirect(route('admin.payments.index'))
@@ -46,10 +43,9 @@ class PaymentAndMonitoringFlowTest extends TestCase
 
         $this->assertDatabaseCount('payment_batches', 0);
         $this->assertDatabaseCount('payment_items', 0);
-        $this->assertSame([], Storage::disk('local')->allFiles());
     }
 
-    public function test_legacy_status_form_cannot_mark_payment_paid_without_batch_proof(): void
+    public function test_legacy_status_form_cannot_mark_payment_paid_without_payment_batch(): void
     {
         $admin = User::factory()->create([
             'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
@@ -158,22 +154,59 @@ class PaymentAndMonitoringFlowTest extends TestCase
             ->assertSee('Pembayaran per Petugas')
             ->assertSee('CUST-PAY-001')
             ->assertSee('CUST-PAY-002')
-            ->assertSee('Rp 80.000');
+            ->assertSee('Rp 80.000')
+            ->assertSee('Export Petugas')
+            ->assertDontSee('Riwayat dari tanggal')
+            ->assertDontSee('Sampai tanggal')
+            ->assertDontSee('per halaman')
+            ->assertDontSee('Tanggal pembayaran')
+            ->assertDontSee('Referensi transaksi')
+            ->assertDontSee('Bukti transfer')
+            ->assertDontSee('Catatan batch')
+            ->assertDontSee('Riwayat pembayaran lunas');
 
         $unpaidExport = $this->actingAs($admin)
-            ->get(route('admin.payments.export', ['officer_id' => $officer->id, 'status' => 'unpaid']))
+            ->get(route('admin.payments.export', ['officer_id' => $officer->id]))
             ->assertOk();
-        $this->assertStringContainsString('CUST-PAY-001', $unpaidExport->streamedContent());
-        $this->assertStringContainsString('80000', $unpaidExport->streamedContent());
+        $exportPath = tempnam(sys_get_temp_dir(), 'payment-export') . '.xlsx';
+        file_put_contents($exportPath, $unpaidExport->streamedContent());
+        $workbook = IOFactory::load($exportPath);
+        $this->assertSame(['Detail PA', 'Rekap Pembayaran'], $workbook->getSheetNames());
+
+        $detailSheet = $workbook->getSheetByName('Detail PA');
+        $this->assertSame(2, $detailSheet->getCell('B3')->getValue());
+        $this->assertSame(40000, $detailSheet->getCell('D3')->getValue());
+        $this->assertSame('=B3*D3', $detailSheet->getCell('F3')->getValue());
+        $this->assertSame('PA-PAY-001', $detailSheet->getCell('A6')->getValue());
+        $this->assertSame('CUST-PAY-001', $detailSheet->getCell('B6')->getValue());
+        $this->assertSame('Customer Payment', $detailSheet->getCell('C6')->getValue());
+        $this->assertSame('PA-PAY-002', $detailSheet->getCell('A7')->getValue());
+
+        $summarySheet = $workbook->getSheetByName('Rekap Pembayaran');
+        $this->assertStringContainsString('Pembayaran Freelance Dismantle', $summarySheet->getCell('A1')->getValue());
+        $this->assertStringContainsString('2 ONT + Dus', $summarySheet->getCell('A1')->getValue());
+        $this->assertSame('AREA', $summarySheet->getCell('A2')->getValue());
+        $this->assertSame('NO. REKENING', $summarySheet->getCell('F2')->getValue());
+        $this->assertSame('BANK', $summarySheet->getCell('G2')->getValue());
+        $this->assertSame('PEMILIK REKENING', $summarySheet->getCell('H2')->getValue());
+        $this->assertSame('GARUT', $summarySheet->getCell('A3')->getValue());
+        $this->assertSame($officer->name, $summarySheet->getCell('B3')->getValue());
+        $this->assertSame(2, $summarySheet->getCell('C3')->getValue());
+        $this->assertSame(40000, $summarySheet->getCell('D3')->getValue());
+        $this->assertSame('=C3*D3', $summarySheet->getCell('E3')->getValue());
+        $this->assertNull($summarySheet->getCell('F3')->getValue());
+        $this->assertNull($summarySheet->getCell('G3')->getValue());
+        $this->assertNull($summarySheet->getCell('H3')->getValue());
+        $this->assertSame('Garut Total', $summarySheet->getCell('B4')->getValue());
+        $this->assertSame('Grand Total', $summarySheet->getCell('A5')->getValue());
+        $this->assertSame('=C4', $summarySheet->getCell('C5')->getValue());
+        $this->assertSame('=E4', $summarySheet->getCell('E5')->getValue());
+        $workbook->disconnectWorksheets();
+        @unlink($exportPath);
 
         $this->actingAs($admin)
             ->post(route('admin.payments.batches.store'), [
                 'officer_id' => $officer->id,
-                'payment_date' => now()->toDateString(),
-                'method' => 'BANK_TRANSFER',
-                'reference_no' => 'TRF-TEST-001',
-                'proof_file' => UploadedFile::fake()->create('bukti-transfer.pdf', 20, 'application/pdf'),
-                'notes' => 'Pembayaran batch uji.',
                 'pa_ids' => [$paOrder->id, $secondPaOrder->id],
             ])
             ->assertRedirect();
@@ -184,8 +217,11 @@ class PaymentAndMonitoringFlowTest extends TestCase
             'current_status' => PaOrder::QC_STATUS_PASSED,
         ]);
         $this->assertDatabaseHas('payment_batches', [
-            'reference_no' => 'TRF-TEST-001',
-            'method' => 'BANK_TRANSFER',
+            'payment_date' => now()->toDateString(),
+            'method' => 'OTHER',
+            'reference_no' => null,
+            'proof_path' => '',
+            'notes' => null,
             'created_by' => $admin->id,
         ]);
         $this->assertDatabaseHas('payment_items', [
@@ -205,17 +241,6 @@ class PaymentAndMonitoringFlowTest extends TestCase
             'entity' => 'PaymentBatch',
         ]);
 
-        $batch = \App\Models\PaymentBatch::firstOrFail();
-        $this->actingAs($admin)
-            ->get(route('admin.payments.batches.proof', $batch))
-            ->assertOk();
-
-        $exportResponse = $this->actingAs($admin)
-            ->get(route('admin.payments.export', ['officer_id' => $officer->id]))
-            ->assertOk();
-        $this->assertStringContainsString('PA-PAY-001', $exportResponse->streamedContent());
-        $this->assertStringContainsString('PA-PAY-002', $exportResponse->streamedContent());
-        $this->assertStringContainsString('80000.00', $exportResponse->streamedContent());
         $this->actingAs($admin)
             ->get(route('admin.payments.index', ['officer_id' => $officer->id]))
             ->assertOk()

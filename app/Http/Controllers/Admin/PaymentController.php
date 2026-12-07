@@ -6,17 +6,20 @@ use App\Http\Controllers\Controller;
 use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\PaymentBatch;
-use App\Models\PaymentItem;
 use App\Services\AuditLogger;
-use App\Support\PaginationOptions;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redirect;
-use Illuminate\Support\Facades\Response;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
-use Throwable;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Style\Alignment;
+use PhpOffice\PhpSpreadsheet\Style\Border;
+use PhpOffice\PhpSpreadsheet\Style\Fill;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class PaymentController extends Controller
 {
@@ -24,8 +27,6 @@ class PaymentController extends Controller
 
     public function index(Request $request)
     {
-        $filters = $this->dateFilters($request);
-        $perPage = PaginationOptions::resolve($request->query('per_page'), 10);
         $officers = Officer::query()->where('is_active', true)->orderBy('name')->get();
         $selectedOfficer = $officers->firstWhere('id', $request->integer('officer_id'));
         $eligiblePaOrders = collect();
@@ -37,42 +38,13 @@ class PaymentController extends Controller
                 ->get();
         }
 
-        $batches = PaymentBatch::with(['creator', 'items.paOrder.currentOfficer'])
-            ->withSum('items', 'amount')
-            ->when($filters['from_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('payment_date', '>=', $date))
-            ->when($filters['to_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('payment_date', '<=', $date))
-            ->latest('payment_date')
-            ->latest('id')
-            ->paginate($perPage)
-            ->withQueryString();
-
-        $summaryQuery = PaymentItem::query()
-            ->whereHas('paymentBatch', function (Builder $query) use ($filters) {
-                $query->when($filters['from_date'] ?? null, fn (Builder $batchQuery, $date) => $batchQuery->whereDate('payment_date', '>=', $date))
-                    ->when($filters['to_date'] ?? null, fn (Builder $batchQuery, $date) => $batchQuery->whereDate('payment_date', '<=', $date));
-            });
-        $summary = (clone $summaryQuery)
-            ->selectRaw('COUNT(*) as item_count, COALESCE(SUM(amount), 0) as total_amount')
-            ->first();
-        $methodTotals = (clone $summaryQuery)
-            ->join('payment_batches', 'payment_batches.id', '=', 'payment_items.payment_batch_id')
-            ->selectRaw('payment_batches.method, COUNT(*) as item_count, SUM(payment_items.amount) as total_amount')
-            ->groupBy('payment_batches.method')
-            ->orderBy('payment_batches.method')
-            ->get();
-
         $amountPerPa = self::AMOUNT_PER_PA;
 
         return view('admin.payments.index', compact(
             'officers',
             'selectedOfficer',
             'eligiblePaOrders',
-            'amountPerPa',
-            'batches',
-            'filters',
-            'summary',
-            'methodTotals',
-            'perPage'
+            'amountPerPa'
         ));
     }
 
@@ -92,90 +64,82 @@ class PaymentController extends Controller
     {
         $validated = $request->validate([
             'officer_id' => ['required', 'integer', 'exists:officers,id'],
-            'payment_date' => ['required', 'date'],
-            'method' => ['required', 'in:BANK_TRANSFER,CASH,E_WALLET,OTHER'],
-            'reference_no' => ['nullable', 'string', 'max:120'],
-            'proof_file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:8192'],
-            'notes' => ['nullable', 'string', 'max:1000'],
             'pa_ids' => ['required', 'array', 'min:1'],
             'pa_ids.*' => ['required', 'integer', 'distinct', 'exists:pa_orders,id'],
         ]);
 
         $officer = Officer::findOrFail($validated['officer_id']);
-        $proofPath = $request->file('proof_file')->store('payments/' . now()->format('Y'), 'local');
 
-        try {
-            $batch = DB::transaction(function () use ($request, $validated, $officer, $proofPath) {
-                /** @var \Illuminate\Database\Eloquent\Collection<int, PaOrder> $paOrders */
-                $paOrders = PaOrder::query()
-                    ->whereIn('id', $validated['pa_ids'])
-                    ->lockForUpdate()
-                    ->get();
+        $batch = DB::transaction(function () use ($request, $validated, $officer) {
+            /** @var \Illuminate\Database\Eloquent\Collection<int, PaOrder> $paOrders */
+            $paOrders = PaOrder::query()
+                ->whereIn('id', $validated['pa_ids'])
+                ->lockForUpdate()
+                ->get();
 
-                $eligibleOrders = $paOrders->filter(fn (PaOrder $paOrder) =>
-                    (int) $paOrder->current_officer_id === (int) $officer->id
-                    && $paOrder->qc_status === PaOrder::QC_STATUS_PASSED
-                    && $paOrder->payment_status !== 'PAID'
-                    && ! $paOrder->paymentItems()->exists()
-                );
+            $eligibleOrders = $paOrders->filter(fn (PaOrder $paOrder) =>
+                (int) $paOrder->current_officer_id === (int) $officer->id
+                && $paOrder->qc_status === PaOrder::QC_STATUS_PASSED
+                && $paOrder->payment_status !== 'PAID'
+                && ! $paOrder->paymentItems()->exists()
+            );
 
-                if ($eligibleOrders->count() !== count($validated['pa_ids'])) {
-                    throw ValidationException::withMessages([
-                        'pa_ids' => 'Semua PA harus milik petugas yang dipilih, sudah lolos QC, dan belum lunas.',
-                    ]);
-                }
-
-                $batch = PaymentBatch::create([
-                    'payment_date' => $validated['payment_date'],
-                    'method' => $validated['method'],
-                    'reference_no' => $validated['reference_no'] ?? null,
-                    'proof_path' => $proofPath,
-                    'notes' => $validated['notes'] ?? null,
-                    'created_by' => $request->user()->id,
+            if ($eligibleOrders->count() !== count($validated['pa_ids'])) {
+                throw ValidationException::withMessages([
+                    'pa_ids' => 'Semua PA harus milik petugas yang dipilih, sudah lolos QC, dan belum lunas.',
                 ]);
-                $totalAmount = 0.0;
+            }
 
-                foreach ($eligibleOrders as $paOrder) {
-                    $amount = (float) self::AMOUNT_PER_PA;
-                    $totalAmount += $amount;
-                    $batch->items()->create([
-                        'pa_id' => $paOrder->id,
-                        'amount' => $amount,
-                    ]);
+            // Kolom lama tetap diisi nilai internal agar skema database
+            // yang sudah ada tidak perlu dimigrasi; form pembayaran
+            // tidak lagi meminta tanggal, metode, referensi, bukti,
+            // atau catatan batch.
+            $batch = PaymentBatch::create([
+                'payment_date' => now()->toDateString(),
+                'method' => 'OTHER',
+                'reference_no' => null,
+                'proof_path' => '',
+                'notes' => null,
+                'created_by' => $request->user()->id,
+            ]);
+            $totalAmount = 0.0;
 
-                    // Status operasional tidak diubah: pembayaran diambil
-                    // dari PA lolos QC, bukan dari BAST, jadi PA yang sudah
-                    // dibayar tetap bisa dibuatkan BAST setelahnya.
-                    $paOrder->update(['payment_status' => 'PAID']);
-                    $paOrder->statusLogs()->create([
-                        'from_status' => $paOrder->current_status,
-                        'to_status' => $paOrder->current_status,
-                        'changed_by' => $request->user()->id,
-                        'note' => "Pembayaran petugas {$officer->name} batch #{$batch->id} lunas sebesar Rp " . number_format($amount, 0, ',', '.') . '.',
-                        'changed_at' => now(),
-                    ]);
-                }
+            foreach ($eligibleOrders as $paOrder) {
+                $amount = (float) self::AMOUNT_PER_PA;
+                $totalAmount += $amount;
+                $batch->items()->create([
+                    'pa_id' => $paOrder->id,
+                    'amount' => $amount,
+                ]);
 
-                AuditLogger::log(
-                    'payment_batch_created',
-                    'PaymentBatch',
+                // Status operasional tidak diubah: pembayaran diambil
+                // dari PA lolos QC, bukan dari BAST, jadi PA yang sudah
+                // dibayar tetap bisa dibuatkan BAST setelahnya.
+                $paOrder->update(['payment_status' => 'PAID']);
+                $paOrder->statusLogs()->create([
+                    'from_status' => $paOrder->current_status,
+                    'to_status' => $paOrder->current_status,
+                    'changed_by' => $request->user()->id,
+                    'note' => "Pembayaran petugas {$officer->name} batch #{$batch->id} lunas sebesar Rp " . number_format($amount, 0, ',', '.') . '.',
+                    'changed_at' => now(),
+                ]);
+            }
+
+            AuditLogger::log(
+                'payment_batch_created',
+                'PaymentBatch',
+                $batch->id,
+                sprintf(
+                    'Batch pembayaran #%d petugas %s untuk %d PA lolos QC, total Rp %s.',
                     $batch->id,
-                    sprintf(
-                        'Batch pembayaran #%d petugas %s untuk %d PA lolos QC, total Rp %s, metode %s.',
-                        $batch->id,
-                        $officer->name,
-                        $eligibleOrders->count(),
-                        number_format($totalAmount, 0, ',', '.'),
-                        $batch->method
-                    )
-                );
+                    $officer->name,
+                    $eligibleOrders->count(),
+                    number_format($totalAmount, 0, ',', '.')
+                )
+            );
 
-                return $batch;
-            });
-        } catch (Throwable $exception) {
-            Storage::disk('local')->delete($proofPath);
-            throw $exception;
-        }
+            return $batch;
+        });
 
         return Redirect::route('admin.payments.index', ['officer_id' => $officer->id])
             ->with('success', "Pembayaran {$officer->name} berhasil dicatat. PA yang lunas sudah hilang dari daftar belum dibayar.");
@@ -191,96 +155,200 @@ class PaymentController extends Controller
     public function export(Request $request)
     {
         $validated = $request->validate([
-            'officer_id' => ['nullable', 'integer', 'exists:officers,id'],
-            'status' => ['nullable', 'in:unpaid,paid'],
-            'from_date' => ['nullable', 'date'],
-            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+            'officer_id' => ['required', 'integer', 'exists:officers,id'],
         ]);
-        $officer = isset($validated['officer_id']) ? Officer::find($validated['officer_id']) : null;
 
-        if (($validated['status'] ?? null) === 'unpaid') {
-            abort_unless($officer, 422, 'Pilih petugas untuk export PA belum dibayar.');
-            $paOrders = $this->unpaidQcPassedQuery($officer)
-                ->with('currentOfficer')
-                ->orderBy('pa_number')
-                ->get();
-            $totalAmount = $paOrders->count() * self::AMOUNT_PER_PA;
+        $officer = Officer::with(['region', 'kantorPerwakilan'])->findOrFail($validated['officer_id']);
+        $paOrders = $this->unpaidQcPassedQuery($officer)
+            ->with(['region', 'currentOfficer'])
+            ->orderBy('pa_number')
+            ->get();
 
-            $callback = function () use ($officer, $paOrders, $totalAmount) {
-                $handle = fopen('php://output', 'w');
-                fwrite($handle, "\xEF\xBB\xBF");
-                fputcsv($handle, ['Petugas', 'Total PA', 'Nominal per PA', 'Total Nominal']);
-                fputcsv($handle, [$officer->name, $paOrders->count(), self::AMOUNT_PER_PA, $totalAmount]);
-                fputcsv($handle, []);
-                fputcsv($handle, ['No PA', 'ID Pelanggan', 'Nama Pelanggan', 'Kabupaten', 'Kecamatan', 'Kelurahan', 'Nominal']);
-                foreach ($paOrders as $paOrder) {
-                    fputcsv($handle, [
-                        $paOrder->pa_number,
-                        $paOrder->customer_id,
-                        $paOrder->customer_name,
-                        $paOrder->kabupaten_display,
-                        $paOrder->kecamatan_display,
-                        $paOrder->kelurahan_display,
-                        self::AMOUNT_PER_PA,
-                    ]);
-                }
-                fclose($handle);
-            };
+        $spreadsheet = new Spreadsheet();
+        $this->fillPaymentDetailSheet($spreadsheet->getActiveSheet(), $officer, $paOrders);
+        $this->fillPaymentSummarySheet($spreadsheet->createSheet(), $officer, $paOrders);
+        $spreadsheet->setActiveSheetIndex(0);
 
-            return Response::streamDownload($callback, 'pembayaran-belum-lunas-' . $officer->id . '-' . now()->format('Y-m-d') . '.csv', [
-                'Content-Type' => 'text/csv; charset=UTF-8',
-            ]);
+        $filename = 'pembayaran-' . Str::slug($officer->name) . '-' . now()->format('Y-m-d') . '.xlsx';
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, $filename, [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        ]);
+    }
+
+    private function fillPaymentDetailSheet($sheet, Officer $officer, Collection $paOrders): void
+    {
+        $sheet->setTitle('Detail PA');
+        $sheet->mergeCells('A1:G1');
+        $sheet->setCellValue('A1', 'Pembayaran ' . $officer->name);
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 14],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '174F5F']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+        ]);
+        $sheet->getRowDimension(1)->setHeight(26);
+
+        $sheet->setCellValue('A2', 'Petugas');
+        $sheet->mergeCells('B2:G2');
+        $sheet->setCellValue('B2', $officer->name);
+        $sheet->setCellValue('A3', 'Total PA');
+        $sheet->setCellValue('B3', $paOrders->count());
+        $sheet->setCellValue('C3', 'Nominal per PA');
+        $sheet->setCellValue('D3', self::AMOUNT_PER_PA);
+        $sheet->setCellValue('E3', 'Total Nominal');
+        $sheet->mergeCells('F3:G3');
+        $sheet->setCellValue('F3', '=B3*D3');
+        $sheet->getStyle('A2:A3')->getFont()->setBold(true);
+        $sheet->getStyle('C3')->getFont()->setBold(true);
+        $sheet->getStyle('E3')->getFont()->setBold(true);
+        $sheet->getStyle('D3')->getNumberFormat()->setFormatCode('"Rp"#,##0');
+        $sheet->getStyle('F3')->getNumberFormat()->setFormatCode('"Rp"#,##0');
+        $sheet->getStyle('F3')->getFont()->setBold(true);
+
+        $headers = ['No PA', 'ID Pelanggan', 'Nama Pelanggan', 'Kabupaten', 'Kecamatan', 'Kelurahan', 'Nominal'];
+        $sheet->fromArray([$headers], null, 'A5');
+        $sheet->getStyle('A5:G5')->applyFromArray([
+            'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '2F6F7E']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '7A9BA8']]],
+        ]);
+        $sheet->freezePane('A6');
+        $sheet->setAutoFilter('A5:G5');
+
+        $row = 6;
+        foreach ($paOrders as $paOrder) {
+            $sheet->fromArray([[
+                $paOrder->pa_number,
+                $paOrder->customer_id ?: '-',
+                $paOrder->customer_name ?: '-',
+                $paOrder->kabupaten_display ?: '-',
+                $paOrder->kecamatan_display ?: '-',
+                $paOrder->kelurahan_display ?: '-',
+                self::AMOUNT_PER_PA,
+            ]], null, 'A' . $row);
+            $sheet->getStyle('G' . $row)->getNumberFormat()->setFormatCode('"Rp"#,##0');
+            $sheet->getStyle('A' . $row . ':G' . $row)->getBorders()->getAllBorders()
+                ->setBorderStyle(Border::BORDER_THIN)
+                ->getColor()->setRGB('B7CDD6');
+            $row++;
         }
 
-        $filters = [
-            'from_date' => $validated['from_date'] ?? null,
-            'to_date' => $validated['to_date'] ?? null,
-        ];
-        $items = PaymentItem::with([
-            'paymentBatch' => fn ($query) => $query->withSum('items', 'amount'),
-            'paOrder.currentOfficer',
-        ])
-            ->when($officer, fn (Builder $query) => $query->whereHas(
-                'paOrder',
-                fn (Builder $paQuery) => $paQuery->where('current_officer_id', $officer->id)
-            ))
-            ->whereHas('paymentBatch', function (Builder $query) use ($filters) {
-                $query->when($filters['from_date'] ?? null, fn (Builder $batchQuery, $date) => $batchQuery->whereDate('payment_date', '>=', $date))
-                    ->when($filters['to_date'] ?? null, fn (Builder $batchQuery, $date) => $batchQuery->whereDate('payment_date', '<=', $date));
-            })
-            ->orderBy('id')
-            ->lazy(500);
+        if ($paOrders->isEmpty()) {
+            $sheet->mergeCells('A6:G6');
+            $sheet->setCellValue('A6', 'Tidak ada PA lolos QC yang belum dibayar untuk petugas ini.');
+            $sheet->getStyle('A6')->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+        }
 
-        $callback = function () use ($items) {
-            $handle = fopen('php://output', 'w');
-            fwrite($handle, "\xEF\xBB\xBF");
-            fputcsv($handle, ['Tanggal', 'Batch', 'Petugas', 'Referensi', 'Metode', 'No PA', 'ID Pelanggan', 'Nama Pelanggan', 'Kabupaten', 'Kecamatan', 'Kelurahan', 'Nominal PA', 'Total Batch', 'Catatan Batch']);
+        foreach (['A' => 24, 'B' => 22, 'C' => 30, 'D' => 24, 'E' => 24, 'F' => 24, 'G' => 18] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+        $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(0);
+    }
 
-            foreach ($items as $item) {
-                fputcsv($handle, [
-                    $item->paymentBatch->payment_date?->format('Y-m-d'),
-                    $item->payment_batch_id,
-                    $item->paOrder?->currentOfficer?->name,
-                    $item->paymentBatch->reference_no,
-                    $item->paymentBatch->method,
-                    $item->paOrder?->pa_number,
-                    $item->paOrder?->customer_id,
-                    $item->paOrder?->customer_name,
-                    $item->paOrder?->kabupaten_display,
-                    $item->paOrder?->kecamatan_display,
-                    $item->paOrder?->kelurahan_display,
-                    number_format((float) $item->amount, 2, '.', ''),
-                    number_format((float) $item->paymentBatch->items_sum_amount, 2, '.', ''),
-                    $item->paymentBatch->notes,
-                ]);
-            }
+    private function fillPaymentSummarySheet($sheet, Officer $officer, Collection $paOrders): void
+    {
+        $sheet->setTitle('Rekap Pembayaran');
 
-            fclose($handle);
-        };
+        $areaCounts = $paOrders
+            ->groupBy(fn (PaOrder $paOrder) => $paOrder->kabupaten_display
+                ?: $officer->region?->kabupaten_kota
+                ?: $officer->kantorPerwakilan?->nama
+                ?: '-')
+            ->map(fn (Collection $items) => $items->count())
+            ->sortKeys();
 
-        return Response::streamDownload($callback, 'rekap-pembayaran-' . now()->format('Y-m-d') . '.csv', [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        if ($areaCounts->isEmpty()) {
+            $areaCounts = collect([($officer->region?->kabupaten_kota ?: $officer->kantorPerwakilan?->nama ?: '-') => 0]);
+        }
+
+        $months = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $title = 'Pembayaran Freelance Dismantle ' . $months[now()->month] . ' ' . $paOrders->count() . ' ONT + Dus';
+
+        $sheet->mergeCells('A1:H1');
+        $sheet->setCellValue('A1', $title);
+        $sheet->getStyle('A1')->applyFromArray([
+            'font' => ['bold' => true, 'italic' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 13],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '174F5F']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
         ]);
+        $sheet->getRowDimension(1)->setHeight(26);
+
+        $sheet->fromArray([['AREA', 'Nama Petugas', 'VALUE', 'HARGA', 'TOTAL', 'NO. REKENING', 'BANK', 'PEMILIK REKENING']], null, 'A2');
+        $sheet->getStyle('A2:H2')->applyFromArray([
+            'font' => ['bold' => true, 'italic' => true, 'color' => ['rgb' => 'FFFFFF']],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '2F6F7E']],
+            'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            'borders' => ['allBorders' => ['borderStyle' => Border::BORDER_THIN, 'color' => ['rgb' => '7A9BA8']]],
+        ]);
+
+        $row = 3;
+        $subtotalRows = [];
+        foreach ($areaCounts as $area => $count) {
+            $detailRow = $row;
+            $sheet->fromArray([[
+                Str::upper((string) $area),
+                $officer->name,
+                $count,
+                self::AMOUNT_PER_PA,
+                '=C' . $detailRow . '*D' . $detailRow,
+                null,
+                null,
+                null,
+            ]], null, 'A' . $detailRow);
+            $sheet->getStyle('A' . $detailRow)->applyFromArray([
+                'font' => ['bold' => true],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCEBF2']],
+                'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
+            ]);
+            $sheet->getStyle('B' . $detailRow . ':E' . $detailRow)->getFill()
+                ->setFillType(Fill::FILL_SOLID)
+                ->getStartColor()->setRGB('EAF3F8');
+            $row++;
+
+            $subtotalRow = $row;
+            $subtotalRows[] = $subtotalRow;
+            $areaLabel = Str::title(Str::lower((string) $area));
+            $sheet->fromArray([[
+                null,
+                $areaLabel . ' Total',
+                '=C' . $detailRow,
+                null,
+                '=E' . $detailRow,
+                null,
+                null,
+                null,
+            ]], null, 'A' . $subtotalRow);
+            $sheet->getStyle('A' . $subtotalRow . ':H' . $subtotalRow)->applyFromArray([
+                'font' => ['bold' => true],
+                'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'DCEBF2']],
+            ]);
+            $row++;
+        }
+
+        $grandRow = $row;
+        $sheet->setCellValue('A' . $grandRow, 'Grand Total');
+        $sheet->setCellValue('C' . $grandRow, '=' . collect($subtotalRows)->map(fn ($subtotalRow) => 'C' . $subtotalRow)->implode('+'));
+        $sheet->setCellValue('E' . $grandRow, '=' . collect($subtotalRows)->map(fn ($subtotalRow) => 'E' . $subtotalRow)->implode('+'));
+        $sheet->getStyle('A' . $grandRow . ':H' . $grandRow)->applyFromArray([
+            'font' => ['bold' => true],
+            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'B9D2DE']],
+        ]);
+
+        $sheet->getStyle('D3:E' . $grandRow)->getNumberFormat()->setFormatCode('"Rp"#,##0');
+        $sheet->getStyle('F3:H' . $grandRow)->getNumberFormat()->setFormatCode('@');
+        $sheet->getStyle('A3:H' . $grandRow)->getBorders()->getAllBorders()
+            ->setBorderStyle(Border::BORDER_THIN)
+            ->getColor()->setRGB('7A9BA8');
+        $sheet->getStyle('C3:C' . $grandRow)->getAlignment()->setHorizontal(Alignment::HORIZONTAL_CENTER);
+
+        foreach (['A' => 20, 'B' => 30, 'C' => 12, 'D' => 16, 'E' => 18, 'F' => 26, 'G' => 18, 'H' => 30] as $column => $width) {
+            $sheet->getColumnDimension($column)->setWidth($width);
+        }
+        $sheet->getPageSetup()->setOrientation('landscape')->setFitToWidth(1)->setFitToHeight(1);
     }
 
     public function update(Request $request, PaOrder $paOrder)
@@ -298,7 +366,7 @@ class PaymentController extends Controller
         ]);
 
         if ($validated['payment_status'] === 'PAID') {
-            return back()->withErrors(['payment_status' => 'Catat pembayaran melalui formulir batch agar nominal dan bukti tersimpan.']);
+            return back()->withErrors(['payment_status' => 'Catat pembayaran melalui daftar PA petugas agar nominal tercatat.']);
         }
 
         $previousStatus = $paOrder->current_status;
@@ -334,11 +402,4 @@ class PaymentController extends Controller
         return Redirect::route('admin.payments.index')->with('success', "Status pembayaran PA {$paOrder->pa_number} berhasil diperbarui.");
     }
 
-    private function dateFilters(Request $request): array
-    {
-        return $request->validate([
-            'from_date' => ['nullable', 'date'],
-            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
-        ]);
-    }
 }
