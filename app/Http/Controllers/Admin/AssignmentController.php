@@ -154,24 +154,26 @@ class AssignmentController extends Controller
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Batch PA');
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'CATATAN']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
         $sheet->getStyle('1:1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        foreach (['A', 'B', 'C'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
+        $sheet->getStyle('I2:I500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
 
         $petunjuk = $spreadsheet->createSheet();
         $petunjuk->setTitle('Petunjuk');
         $petunjuk->fromArray([
             ['Cara pakai template ini'],
-            ['1. Isi kolom NO PA dengan nomor PA yang mau dibagikan ke petugas.'],
-            ['2. Kolom ID PELANGGAN dan CATATAN boleh dikosongkan.'],
-            ['3. Satu baris = satu PA.'],
-            ['4. Upload file ini di halaman Auto-Assignment, pilih KP, lalu pilih petugas.'],
+            ['1. Template ini sama dengan template Master Data PA. Isi kolom NO PA dengan nomor PA yang mau dibagikan ke petugas.'],
+            ['2. Kolom ID PELANGGAN, NAMA PELANGGAN, ID PLN, TELEPON, ALAMAT, WILAYAH, KP, TANGGAL PA, CATATAN, LATITUDE, dan LONGITUDE boleh dikosongkan.'],
+            ['3. Kolom WILAYAH diisi format Kabupaten, Kecamatan, Kelurahan (mis. Sukabumi, Simpenan, Cidadap).'],
+            ['4. Satu baris = satu PA. Upload file ini di halaman Auto-Assignment, pilih KP, lalu pilih petugas.'],
             ['5. Hanya PA berstatus UNASSIGNED di KP yang dipilih yang bisa dibagikan.'],
-            ['6. PA yang belum ada di Master Data PA akan dibuat baru (status UNASSIGNED, wilayah kosong) dan langsung masuk Master PA.'],
+            ['6. PA yang belum ada di Master Data PA akan dibuat baru (status UNASSIGNED) dan langsung masuk Master PA.'],
             ['7. PA yang sudah ditugaskan atau di luar KP akan dilewati dan dilaporkan.'],
+            ['8. Template lama 3 kolom (NO PA, ID PELANGGAN, CATATAN) masih bisa diupload.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -242,17 +244,26 @@ class AssignmentController extends Controller
 
             if (! $pa) {
                 // PA belum ada di Master Data PA: buat baru supaya
-                // langsung masuk Master PA (UNASSIGNED, KP terpilih,
-                // wilayah kosong — bisa dilengkapi di Master PA).
+                // langsung masuk Master PA (UNASSIGNED, KP terpilih).
+                $wilayah = PaOrder::normalizeWilayahInput($row['wilayah'] ?? null, $row['kecamatan'] ?? null, $row['kelurahan'] ?? null);
                 $pa = PaOrder::firstOrCreate(
                     ['pa_number' => $number],
                     [
                         'customer_id' => $row['customer_id'],
-                        'customer_name' => $row['customer_id'] ?: $number,
+                        'customer_name' => $row['customer_name'] ?: ($row['customer_id'] ?: $number),
+                        'id_pln' => $row['id_pln'] ?? null,
+                        'contact_phone' => $row['contact_phone'] ?? null,
+                        'address' => $row['address'] ?? null,
                         'notes' => $row['notes'],
+                        'wilayah' => $wilayah['wilayah'],
+                        'kecamatan' => $wilayah['kecamatan'],
+                        'kelurahan' => $wilayah['kelurahan'],
                         'kantor_perwakilan_id' => $office->id,
                         'region_id' => null,
-                        'pa_date' => now()->toDateString(),
+                        'latitude' => $row['latitude'] ?? null,
+                        'longitude' => $row['longitude'] ?? null,
+                        'geocode_status' => ($row['latitude'] ?? null) !== null && ($row['longitude'] ?? null) !== null ? PaOrder::GEOCODE_STATUS_OK : PaOrder::GEOCODE_STATUS_PENDING,
+                        'pa_date' => $row['pa_date'] ?? now()->toDateString(),
                         'current_status' => PaOrder::STATUS_UNASSIGNED,
                     ]
                 );
@@ -260,6 +271,9 @@ class AssignmentController extends Controller
                 if ($pa->wasRecentlyCreated) {
                     $createdCount++;
                 }
+            } elseif (filled($row['customer_name'] ?? null)
+                && (blank($pa->customer_name) || $pa->customer_name === $pa->customer_id || $pa->customer_name === $pa->pa_number)) {
+                $pa->update(['customer_name' => $row['customer_name']]);
             }
 
             $inScope = (int) $pa->kantor_perwakilan_id === $office->id
@@ -464,13 +478,33 @@ class AssignmentController extends Controller
     }
 
     /**
-     * Baca file batch jadi baris [pa_number, customer_id, notes].
-     * Kolom A = NO PA (wajib), B = ID PELANGGAN, C = CATATAN.
+     * Baca file batch. Template baru sama dengan Master PA (12 kolom)
+     * dan dibaca berdasarkan nama header; template lama 3 kolom
+     * (NO PA, ID PELANGGAN, CATATAN) tetap diterima.
      */
     private function readBatchRowsFromFile(UploadedFile $file): array
     {
         $spreadsheet = IOFactory::load($file->getRealPath());
         $rows = $spreadsheet->getActiveSheet()->toArray(null, true, true, false);
+
+        $headerMap = [];
+        foreach ($rows as $row) {
+            $first = mb_strtolower(trim((string) ($row[0] ?? '')));
+            if (! in_array($first, ['no pa', 'no. pa', 'pa_number', 'pa number'], true)) {
+                continue;
+            }
+            foreach ($row as $index => $cell) {
+                $key = str_replace([' ', '_', '.'], '', mb_strtolower(trim((string) $cell)));
+                if ($key !== '') {
+                    $headerMap[$key] = $index;
+                }
+            }
+            break;
+        }
+        $isNewTemplate = isset($headerMap['namapelanggan'])
+            || isset($headerMap['idpln'])
+            || isset($headerMap['tanggalpa'])
+            || isset($headerMap['latitude']);
 
         $batchRows = [];
         foreach ($rows as $row) {
@@ -480,20 +514,43 @@ class AssignmentController extends Controller
                 continue;
             }
 
-            $lower = mb_strtolower($number);
-
-            if (in_array($lower, ['no pa', 'no. pa', 'pa_number', 'pa number'], true)) {
+            if (in_array(mb_strtolower($number), ['no pa', 'no. pa', 'pa_number', 'pa number'], true)) {
                 continue;
             }
 
-            $customerId = trim((string) ($row[1] ?? ''));
-            $notes = trim((string) ($row[2] ?? ''));
+            if ($isNewTemplate) {
+                $get = fn (string $key): string => isset($headerMap[$key])
+                    ? trim((string) ($row[$headerMap[$key]] ?? ''))
+                    : '';
+                $paDate = $get('tanggalpa');
+                $latitude = $get('latitude');
+                $longitude = $get('longitude');
+                $batchRows[] = [
+                    'pa_number' => $number,
+                    'customer_id' => $get('idpelanggan') ?: null,
+                    'customer_name' => $get('namapelanggan') ?: null,
+                    'id_pln' => $get('idpln') ?: null,
+                    'contact_phone' => $get('telepon') ?: null,
+                    'address' => $get('alamat') ?: null,
+                    'wilayah' => $get('wilayah') ?: null,
+                    'kecamatan' => $get('kecamatan') ?: null,
+                    'kelurahan' => $get('kelurahan') ?: null,
+                    'notes' => $get('catatan') ?: null,
+                    'pa_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $paDate) ? $paDate : null,
+                    'latitude' => is_numeric(str_replace(',', '.', $latitude)) ? (float) str_replace(',', '.', $latitude) : null,
+                    'longitude' => is_numeric(str_replace(',', '.', $longitude)) ? (float) str_replace(',', '.', $longitude) : null,
+                ];
+            } else {
+                $customerId = trim((string) ($row[1] ?? ''));
+                $notes = trim((string) ($row[2] ?? ''));
 
-            $batchRows[] = [
-                'pa_number' => $number,
-                'customer_id' => $customerId !== '' ? $customerId : null,
-                'notes' => $notes !== '' ? $notes : null,
-            ];
+                $batchRows[] = [
+                    'pa_number' => $number,
+                    'customer_id' => $customerId !== '' ? $customerId : null,
+                    'customer_name' => null,
+                    'notes' => $notes !== '' ? $notes : null,
+                ];
+            }
         }
 
         return $batchRows;

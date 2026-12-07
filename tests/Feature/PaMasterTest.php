@@ -145,9 +145,9 @@ class PaMasterTest extends TestCase
 
         $tmp = tempnam(sys_get_temp_dir(), 'pa-template') . '.xlsx';
         file_put_contents($tmp, $response->streamedContent());
-        $header = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->rangeToArray('A1:K1')[0];
+        $header = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->rangeToArray('A1:L1')[0];
         unlink($tmp);
-        $this->assertSame(['NO PA', 'ID PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE'], $header);
+        $this->assertSame(['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE'], $header);
     }
 
     public function test_admin_can_import_pa_from_excel(): void
@@ -197,8 +197,8 @@ class PaMasterTest extends TestCase
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->fromArray([
-            ['NO PA', 'ID PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE'],
-            ['PA-WILAYAH-GABUNG', '121000000857', '536310864672', '6281384663981', 'Kp. Ranca Renghas', 'Sukabumi, Simpenan, Cidadap', 'BANDUNG', '2024-12-21', '', -6.98, 106.55],
+            ['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE'],
+            ['PA-WILAYAH-GABUNG', '121000000857', 'Nama Pelanggan Gabung', '536310864672', '6281384663981', 'Kp. Ranca Renghas', 'Sukabumi, Simpenan, Cidadap', 'BANDUNG', '2024-12-21', '', -6.98, 106.55],
         ], null, 'A1');
         $path = tempnam(sys_get_temp_dir(), 'import-wilayah') . '.xlsx';
         (new Xlsx($spreadsheet))->save($path);
@@ -211,6 +211,7 @@ class PaMasterTest extends TestCase
 
         $this->assertDatabaseHas('pa_orders', [
             'pa_number' => 'PA-WILAYAH-GABUNG',
+            'customer_name' => 'Nama Pelanggan Gabung',
             'wilayah' => 'Sukabumi',
             'kecamatan' => 'Simpenan',
             'kelurahan' => 'Cidadap',

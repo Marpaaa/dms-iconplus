@@ -167,7 +167,7 @@ class PaOrderController extends Controller
     }
 
     /**
-     * Template Excel import Master PA: NO PA | ID PELANGGAN | WILAYAH | KP | CATATAN | ID PLN.
+     * Template Excel import Master PA: NO PA | ID PELANGGAN | NAMA PELANGGAN | ID PLN | TELEPON | ALAMAT | WILAYAH | KP | TANGGAL PA | CATATAN | LATITUDE | LONGITUDE.
      * WILAYAH diisi manual sebagai teks; KP diisi kode (BDG/CRB/TSM) atau nama KP.
      */
     public function template()
@@ -177,29 +177,29 @@ class PaOrderController extends Controller
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Import PA');
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
         $sheet->getStyle('1:1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 
         // Kolom TANGGAL PA: format YYYY-MM-DD supaya terbaca konsisten saat import.
-        $sheet->getStyle('H2:H500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
+        $sheet->getStyle('I2:I500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
 
         $petunjuk = $spreadsheet->createSheet();
         $petunjuk->setTitle('Petunjuk');
         $petunjuk->fromArray([
             ['Cara pakai template ini'],
             ['1. Isi kolom NO PA dengan nomor PA (wajib, tidak boleh sama dengan yang sudah ada).'],
-            ['2. Kolom ID PELANGGAN, ID PLN, TELEPON, ALAMAT, CATATAN, LATITUDE, dan LONGITUDE boleh dikosongkan.'],
+            ['2. Kolom ID PELANGGAN, NAMA PELANGGAN, ID PLN, TELEPON, ALAMAT, CATATAN, LATITUDE, dan LONGITUDE boleh dikosongkan.'],
             ['3. Kolom WILAYAH diisi format Kabupaten, Kecamatan, Kelurahan (mis. Sukabumi, Simpenan, Cidadap). Sistem otomatis memisahkannya menjadi kabupaten, kecamatan, dan kelurahan.'],
             ['4. Kolom KP diisi nama kota (Bandung / Tasikmalaya / Cirebon), kode (BDG/CRB/TSM), atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
             ['5. Kolom TANGGAL PA diisi tanggal (format YYYY-MM-DD, mis. 2026-12-06). Kalau dikosongkan, dipakai tanggal hari ini.'],
             ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) diisi koordinat pelanggan. Kalau diisi, koordinat langsung tersimpan — tidak perlu input manual di detail PA.'],
             ['7. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
-            ['8. PA yang sudah ada akan dilewati dan dilaporkan.'],
-            ['9. File template lama (6 kolom) dan template 13 kolom dengan KECAMATAN/KELURAHAN terpisah masih bisa diupload seperti biasa.'],
+            ['8. PA yang sudah ada tidak dibuat ulang; nama pelanggan, koordinat, dan wilayahnya dilengkapi bila masih kosong.'],
+            ['9. File template lama (6 kolom), template 11 kolom tanpa NAMA PELANGGAN, dan template 13 kolom dengan KECAMATAN/KELURAHAN terpisah masih bisa diupload seperti biasa.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -265,6 +265,12 @@ class PaOrderController extends Controller
                 $paOrder = $existing->get($key);
                 $wilayah = PaOrder::normalizeWilayahInput($row['wilayah'], $row['kecamatan'], $row['kelurahan']);
                 $changes = [];
+                if (filled($row['customer_name'] ?? null)
+                    && (blank($paOrder->customer_name)
+                        || $paOrder->customer_name === $paOrder->customer_id
+                        || $paOrder->customer_name === $paOrder->pa_number)) {
+                    $changes['customer_name'] = $row['customer_name'];
+                }
                 if ($paOrder->latitude === null && $row['latitude'] !== null) {
                     $changes['latitude'] = $row['latitude'];
                 }
@@ -308,7 +314,7 @@ class PaOrderController extends Controller
                 [
                     'customer_id' => $row['customer_id'],
                     'id_pln' => $row['id_pln'],
-                    'customer_name' => $row['customer_id'] ?: $number,
+                    'customer_name' => $row['customer_name'] ?: ($row['customer_id'] ?: $number),
                     'contact_phone' => $row['contact_phone'],
                     'address' => $row['address'],
                     'notes' => $row['notes'],
@@ -328,7 +334,7 @@ class PaOrderController extends Controller
 
         $message = $created . ' PA baru masuk Master Data PA.';
         if ($updated > 0) {
-            $message .= ' ' . $updated . ' PA lama dilengkapi koordinat/wilayahnya.';
+            $message .= ' ' . $updated . ' PA lama dilengkapi nama pelanggan/koordinat/wilayahnya.';
         }
         if ($skipped !== []) {
             $message .= ' ' . count($skipped) . ' dilewati.';
@@ -347,6 +353,7 @@ class PaOrderController extends Controller
         $data = $request->validate([
             'pa_number' => ['required', 'string', 'max:255', 'unique:pa_orders,pa_number'],
             'customer_id' => ['nullable', 'string', 'max:255'],
+            'customer_name' => ['nullable', 'string', 'max:255'],
             'id_pln' => ['nullable', 'string', 'max:255'],
             'contact_phone' => ['nullable', 'string', 'max:50'],
             'address' => ['nullable', 'string'],
@@ -365,7 +372,7 @@ class PaOrderController extends Controller
             'pa_number' => trim($data['pa_number']),
             'customer_id' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : null,
             'id_pln' => filled($data['id_pln'] ?? null) ? trim($data['id_pln']) : null,
-            'customer_name' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : trim($data['pa_number']),
+            'customer_name' => filled($data['customer_name'] ?? null) ? trim($data['customer_name']) : (filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : trim($data['pa_number'])),
             'contact_phone' => filled($data['contact_phone'] ?? null) ? trim($data['contact_phone']) : null,
             'address' => filled($data['address'] ?? null) ? trim($data['address']) : null,
             'notes' => filled($data['notes'] ?? null) ? trim($data['notes']) : null,
@@ -428,6 +435,7 @@ class PaOrderController extends Controller
                     ? trim((string) ($row[$headerMap[$key]] ?? ''))
                     : '';
                 $customerId = $get('idpelanggan');
+                $customerName = $get('namapelanggan');
                 $idPln = $get('idpln');
                 $contactPhone = $get('telepon');
                 $address = $get('alamat');
@@ -441,6 +449,7 @@ class PaOrderController extends Controller
                 $longitude = $this->parseImportCoordinate($row[$headerMap['longitude']] ?? null, -180, 180);
             } else {
                 $customerId = trim((string) ($row[1] ?? ''));
+                $customerName = '';
                 $wilayah = trim((string) ($row[2] ?? ''));
                 $kp = trim((string) ($row[3] ?? ''));
                 $notes = trim((string) ($row[4] ?? ''));
@@ -457,6 +466,7 @@ class PaOrderController extends Controller
             $importRows[] = [
                 'pa_number' => $number,
                 'customer_id' => $customerId !== '' ? $customerId : null,
+                'customer_name' => $customerName !== '' ? $customerName : null,
                 'id_pln' => $idPln !== '' ? $idPln : null,
                 'contact_phone' => $contactPhone !== '' ? $contactPhone : null,
                 'address' => $address !== '' ? $address : null,

@@ -25,7 +25,10 @@ class AssignmentGenerationTest extends TestCase
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'CATATAN']], null, 'A1');
+        $isFullTemplate = collect($rows)->contains(fn ($row) => is_array($row) && count($row) > 3);
+        $sheet->fromArray([$isFullTemplate
+            ? ['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']
+            : ['NO PA', 'ID PELANGGAN', 'CATATAN']], null, 'A1');
         $sheet->fromArray(array_map(fn ($row) => is_array($row) ? $row : [$row], $rows), null, 'A2');
         $path = tempnam(sys_get_temp_dir(), 'batch') . '.xlsx';
         (new Xlsx($spreadsheet))->save($path);
@@ -54,10 +57,16 @@ class AssignmentGenerationTest extends TestCase
     {
         $admin = $this->adminUser();
 
-        $this->actingAs($admin)
+        $response = $this->actingAs($admin)
             ->get(route('admin.assignments.template'))
             ->assertOk()
             ->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+
+        $tmp = tempnam(sys_get_temp_dir(), 'assignment-template') . '.xlsx';
+        file_put_contents($tmp, $response->streamedContent());
+        $header = \PhpOffice\PhpSpreadsheet\IOFactory::load($tmp)->getActiveSheet()->rangeToArray('A1:L1')[0];
+        unlink($tmp);
+        $this->assertSame(['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE'], $header);
     }
 
     public function test_admin_can_preview_batch_and_generate_assignments_for_selected_officers(): void
@@ -196,7 +205,7 @@ class AssignmentGenerationTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.assignments.batch-preview'), [
                 'kantor_perwakilan_id' => $office->id,
-                'pa_file' => $this->makeBatchFile([['PA-BARU-001', 'CUST-123', 'Catatan dari file']]),
+                'pa_file' => $this->makeBatchFile([['PA-BARU-001', 'CUST-123', 'Nama Pelanggan Baru', 'PLN-123', '081234567890', 'Jl. Baru', 'Sukabumi, Simpenan, Cidadap', 'BDG', '2026-12-07', 'Catatan dari file', -6.98, 106.55]]),
             ])
             ->assertRedirect(route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id]))
             ->assertSessionHas('status');
@@ -204,7 +213,11 @@ class AssignmentGenerationTest extends TestCase
         $this->assertDatabaseHas('pa_orders', [
             'pa_number' => 'PA-BARU-001',
             'customer_id' => 'CUST-123',
-            'customer_name' => 'CUST-123',
+            'customer_name' => 'Nama Pelanggan Baru',
+            'id_pln' => 'PLN-123',
+            'wilayah' => 'Sukabumi',
+            'kecamatan' => 'Simpenan',
+            'kelurahan' => 'Cidadap',
             'notes' => 'Catatan dari file',
             'kantor_perwakilan_id' => $office->id,
             'region_id' => null,

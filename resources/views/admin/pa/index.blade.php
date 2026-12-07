@@ -70,7 +70,7 @@
 			<section class="page-panel p-5">
 				<div class="mb-4">
 					<h3 class="text-lg font-bold text-slate-900">Upload Excel</h3>
-					<p class="text-xs text-slate-400">Import banyak PA sekaligus. Kolom: NO PA, ID PELANGGAN, WILAYAH, KP, CATATAN.</p>
+					<p class="text-xs text-slate-400">Import banyak PA sekaligus. Kolom: NO PA, ID PELANGGAN, NAMA PELANGGAN, ID PLN, TELEPON, ALAMAT, WILAYAH, KP, TANGGAL PA, CATATAN, LATITUDE, LONGITUDE.</p>
 				</div>
 				<form method="POST" action="{{ route('admin.pa.import') }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
 					@csrf
@@ -96,6 +96,10 @@
 					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">ID Pelanggan</label>
 						<input type="text" name="customer_id" value="{{ old('customer_id') }}" placeholder="ID pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+					</div>
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Nama Pelanggan</label>
+						<input type="text" name="customer_name" value="{{ old('customer_name') }}" placeholder="Nama pelanggan" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>
 					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">ID PLN</label>

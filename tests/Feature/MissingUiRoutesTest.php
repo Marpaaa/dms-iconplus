@@ -344,7 +344,13 @@ class MissingUiRoutesTest extends TestCase
                 'to_date' => now()->toDateString(),
             ]))
             ->assertOk()
-            ->assertSee('Kepatuhan QC per Petugas')
+            ->assertSee('Funnel operasional')
+            ->assertDontSee('Komposisi Status PA')
+            ->assertDontSee('Progress per Wilayah')
+            ->assertDontSee('Top Kendala Hari Ini')
+            ->assertDontSee('Prioritas Eskalasi')
+            ->assertDontSee('Performa Petugas Hari Ini')
+            ->assertDontSee('Kepatuhan QC per Petugas')
             ->assertSee('Petugas QC Bandung')
             ->assertSee('Berulang');
 

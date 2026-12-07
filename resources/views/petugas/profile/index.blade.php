@@ -50,14 +50,6 @@
             </dl>
         </x-mobile.card>
 
-        <x-mobile.card class="p-5">
-            <x-mobile.page-header title="Target Harian" />
-            <div class="mt-4 grid grid-cols-2 gap-3">
-                <x-mobile.stat-box label="Target" :value="$officer?->daily_target ?? 0" />
-                <x-mobile.stat-box label="Status" :value="$officer?->is_active ? 'Aktif' : 'Nonaktif'" :tone="$officer?->is_active ? 'green' : 'red'" />
-            </div>
-        </x-mobile.card>
-
         <form method="POST" action="{{ route('logout') }}">
             @csrf
             <x-mobile.btn-danger-soft type="submit" class="w-full">
