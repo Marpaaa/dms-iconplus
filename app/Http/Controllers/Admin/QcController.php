@@ -120,7 +120,7 @@ class QcController extends Controller
     }
 
     /**
-     * Export data QC satu petugas ke Excel. Kolomnya No PA, ID
+     * Export PA yang sudah lolos QC dari satu petugas ke Excel. Kolomnya No PA, ID
      * Pelanggan, Nama Pelanggan, lalu gambar terbaru per bagian
      * (K3 awal, ONT, kabel/jaringan, KWH, K3 akhir, BA, kendala).
      * Gambar ditempel sebagai thumbnail supaya file tetap ringan.
@@ -136,19 +136,7 @@ class QcController extends Controller
 
         $paOrders = PaOrder::query()
             ->where('current_officer_id', $officer->id)
-            ->where(function ($query) {
-                $query->whereNotNull('qc_status')
-                    ->orWhereNotNull('completed_at')
-                    ->orWhereIn('current_status', [
-                        PaOrder::STATUS_DONE,
-                        PaOrder::BLUEPRINT_STATUS_PENDING_QC,
-                        PaOrder::QC_STATUS_PASSED,
-                        PaOrder::QC_STATUS_REJECTED,
-                        PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
-                        PaOrder::BLUEPRINT_STATUS_BAST_VOID,
-                        PaOrder::BLUEPRINT_STATUS_PAID,
-                    ]);
-            })
+            ->where('qc_status', PaOrder::QC_STATUS_PASSED)
             ->with(['evidences' => fn ($query) => $query->orderByDesc('id')])
             ->orderBy('pa_number')
             ->get();
@@ -161,10 +149,10 @@ class QcController extends Controller
         $lastColumn = Coordinate::stringFromColumnIndex(count($headers));
 
         $sheet->mergeCells('A1:' . $lastColumn . '1');
-        $sheet->setCellValue('A1', 'Export Data QC — ' . $officer->name);
+        $sheet->setCellValue('A1', 'Export Data QC Lolos — ' . $officer->name);
         $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
         $sheet->mergeCells('A2:' . $lastColumn . '2');
-        $sheet->setCellValue('A2', 'Petugas: ' . $officer->name . ' · Total PA: ' . $paOrders->count() . ' · Diekspor: ' . now()->format('d/m/Y H:i'));
+        $sheet->setCellValue('A2', 'Petugas: ' . $officer->name . ' · Total PA lolos QC: ' . $paOrders->count() . ' · Diekspor: ' . now()->format('d/m/Y H:i'));
         $sheet->getStyle('A2')->getFont()->setSize(10)->getColor()->setRGB('64748B');
 
         $sheet->fromArray([$headers], null, 'A4');

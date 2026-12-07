@@ -614,7 +614,7 @@ class QcAndBastFlowTest extends TestCase
         $this->assertSame(PaOrder::STATUS_DONE, $paOrder->fresh()->current_status);
     }
 
-    public function test_admin_can_export_qc_data_per_officer_with_images(): void
+    public function test_admin_can_export_only_qc_passed_data_per_officer_with_images(): void
     {
         Storage::fake('public');
         $admin = User::factory()->create([
@@ -638,6 +638,18 @@ class QcAndBastFlowTest extends TestCase
             'current_officer_id' => $officer->id,
             'current_status' => PaOrder::QC_STATUS_PASSED,
             'qc_status' => PaOrder::QC_STATUS_PASSED,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-EXPORT-QC-PENDING',
+            'current_officer_id' => $officer->id,
+            'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+            'qc_status' => PaOrder::QC_STATUS_PENDING,
+        ]);
+        PaOrder::factory()->create([
+            'pa_number' => 'PA-EXPORT-QC-REJECTED',
+            'current_officer_id' => $officer->id,
+            'current_status' => PaOrder::QC_STATUS_REJECTED,
+            'qc_status' => PaOrder::QC_STATUS_REJECTED,
         ]);
         PaOrder::factory()->create([
             'pa_number' => 'PA-EXPORT-QC-LAIN',
@@ -671,7 +683,8 @@ class QcAndBastFlowTest extends TestCase
         $this->assertSame('CUST-EXPORT-QC-001', $sheet->getCell('B5')->getValue());
         $this->assertSame('Pelanggan Export QC', $sheet->getCell('C5')->getValue());
         $this->assertCount(1, $sheet->getDrawings());
-        $this->assertStringNotContainsString('PA-EXPORT-QC-LAIN', $sheet->getCell('A6')->getValue() ?? '');
+        $this->assertStringContainsString('Total PA lolos QC: 1', $sheet->getCell('A2')->getValue() ?? '');
+        $this->assertNull($sheet->getCell('A6')->getValue());
         @unlink($path);
     }
 }

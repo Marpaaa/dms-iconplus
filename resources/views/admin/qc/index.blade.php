@@ -32,7 +32,7 @@
     </div>
 
     <form method="GET" action="{{ route('admin.qc.export') }}" class="page-panel mb-5 p-4">
-        <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Export Data QC per Petugas</label>
+        <label class="mb-2 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Export Data QC Lolos per Petugas</label>
         <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
             <select name="officer_id" required class="h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm text-slate-700">
                 <option value="">Pilih petugas</option>
@@ -42,7 +42,7 @@
             </select>
             <button class="h-11 shrink-0 whitespace-nowrap rounded-xl bg-emerald-600 px-5 text-sm font-semibold text-white hover:bg-emerald-700">Export Excel</button>
         </div>
-        <p class="mt-2 text-xs text-slate-400">Excel berisi No PA, ID Pelanggan, Nama Pelanggan, dan gambar per bagian.</p>
+        <p class="mt-2 text-xs text-slate-400">Hanya PA yang sudah lolos QC. Excel berisi No PA, ID Pelanggan, Nama Pelanggan, dan gambar per bagian.</p>
     </form>
 
     <form method="GET" action="{{ route('admin.qc.index') }}" class="page-panel mb-5 flex flex-col gap-3 p-4 lg:flex-row">
