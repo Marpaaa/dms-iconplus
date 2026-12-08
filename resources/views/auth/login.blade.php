@@ -54,7 +54,7 @@
 
         <div>
             <label for="identifier" class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-600">
-                Email Perusahaan / NIP Petugas
+                Email
             </label>
             <div class="relative">
                 <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
@@ -67,12 +67,11 @@
                     type="text"
                     name="identifier"
                     value="{{ old('identifier') }}"
-                    placeholder="misal: 9418293740 atau nama@perusahaan.co.id"
+                    placeholder="Masukkan email"
                     class="input-with-leading-icon w-full rounded-lg border border-slate-200 py-2.5 pl-10 pr-3 text-sm placeholder:text-slate-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500"
                     autofocus
                 >
             </div>
-            <p class="mt-1.5 text-xs text-slate-400">Gunakan email yang terdaftar di sistem, atau NIP kalau akun Anda petugas lapangan.</p>
             @error('identifier')
                 <p class="mt-1.5 text-xs text-red-600">{{ $message }}</p>
             @enderror
