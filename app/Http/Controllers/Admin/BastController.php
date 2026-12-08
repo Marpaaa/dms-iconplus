@@ -28,7 +28,8 @@ class BastController extends Controller
         $documents = BastDocument::with(['region', 'creator', 'kantorPerwakilan', 'items.paOrder.currentOfficer', 'archivedItems.paOrder.currentOfficer'])
             ->withCount(['items', 'archivedItems'])
             ->latest()
-            ->get();
+            ->paginate(5)
+            ->withQueryString();
         $kantorPerwakilan = KantorPerwakilan::orderBy('kode')->orderBy('nama')->get();
         $selectedKantorPerwakilan = $kantorPerwakilan->firstWhere('id', $request->integer('kantor_perwakilan_id'));
         $officers = collect();

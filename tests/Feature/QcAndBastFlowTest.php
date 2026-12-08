@@ -34,6 +34,46 @@ class QcAndBastFlowTest extends TestCase
             ->assertSee(route('admin.kantor-perwakilan.index'));
     }
 
+    public function test_bast_documents_are_paginated_five_per_page(): void
+    {
+        $admin = User::factory()->create([
+            'role_id' => Role::firstOrCreate(['name' => 'admin'])->id,
+            'is_active' => true,
+        ]);
+        $region = Region::create([
+            'kabupaten_kota' => 'Bandung',
+            'kecamatan' => 'Coblong',
+            'kelurahan' => 'Dago',
+        ]);
+
+        foreach (range(1, 6) as $sequence) {
+            $document = \App\Models\BastDocument::create([
+                'nomor_bast' => sprintf('%04d/BAST/BDG/%d', $sequence, now()->year),
+                'region_id' => $region->id,
+                'created_by' => $admin->id,
+                'tanggal' => now()->toDateString(),
+                'status' => 'FINAL',
+            ]);
+            $document->forceFill([
+                'created_at' => now()->subMinutes(6 - $sequence),
+                'updated_at' => now()->subMinutes(6 - $sequence),
+            ])->saveQuietly();
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.bast.index'))
+            ->assertOk()
+            ->assertSee('0006/BAST/BDG/' . now()->year)
+            ->assertSee('0002/BAST/BDG/' . now()->year)
+            ->assertDontSee('0001/BAST/BDG/' . now()->year);
+
+        $this->actingAs($admin)
+            ->get(route('admin.bast.index', ['page' => 2]))
+            ->assertOk()
+            ->assertSee('0001/BAST/BDG/' . now()->year)
+            ->assertDontSee('0006/BAST/BDG/' . now()->year);
+    }
+
     public function test_admin_can_review_qc_and_generate_bast(): void
     {
         Storage::fake('public');

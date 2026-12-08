@@ -68,6 +68,9 @@
                         </div>
                     @endforeach
                 </div>
+                @if($documents->hasPages())
+                    <div class="mt-4 border-t border-slate-100 pt-3">{{ $documents->links() }}</div>
+                @endif
             @endif
         </section>
 
