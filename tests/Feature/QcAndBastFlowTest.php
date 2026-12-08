@@ -186,6 +186,29 @@ class QcAndBastFlowTest extends TestCase
             'entity_id' => $document->id,
         ]);
 
+        $this->actingAs($admin)
+            ->get(route('admin.bast.index', [
+                'kantor_perwakilan_id' => $kantor->id,
+                'officer_id' => $officer->id,
+            ]))
+            ->assertOk()
+            ->assertSee($paOrder->pa_number)
+            ->assertSee('Pernah BAST void · bisa dipilih lagi');
+
+        $this->actingAs($admin)
+            ->post(route('admin.bast.generate'), [
+                'kantor_perwakilan_id' => $kantor->id,
+                'officer_id' => $officer->id,
+                'pa_ids' => [$paOrder->id],
+            ])
+            ->assertRedirect(route('admin.bast.index'));
+        $this->assertDatabaseCount('bast_documents', 2);
+        $this->assertDatabaseHas('pa_orders', [
+            'id' => $paOrder->id,
+            'current_status' => PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
+        ]);
+        $this->assertNotSame($document->id, $paOrder->fresh()->bast_document_id);
+
         $this->actingAs($admin)->get(route('admin.bast.preview', $document))->assertOk();
         $voidPdfText = (new Parser())->parseContent(Storage::disk('public')->get($document->file_url))->getText();
         $this->assertStringContainsString('VOID', $voidPdfText);

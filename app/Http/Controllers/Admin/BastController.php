@@ -25,7 +25,7 @@ class BastController extends Controller
 {
     public function index(Request $request)
     {
-        $documents = BastDocument::with(['region', 'creator', 'kantorPerwakilan', 'items.paOrder.currentOfficer'])
+        $documents = BastDocument::with(['region', 'creator', 'kantorPerwakilan', 'items.paOrder.currentOfficer', 'archivedItems.paOrder.currentOfficer'])
             ->withCount(['items', 'archivedItems'])
             ->latest()
             ->get();
@@ -47,7 +47,7 @@ class BastController extends Controller
                     $query->orWhereHas('currentPaOrders', function ($paQuery) use ($selectedKantorPerwakilan) {
                         $paQuery->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id)
                             ->where('qc_status', PaOrder::QC_STATUS_PASSED)
-                            ->where('current_status', PaOrder::QC_STATUS_PASSED)
+                            ->whereIn('current_status', [PaOrder::QC_STATUS_PASSED, PaOrder::BLUEPRINT_STATUS_BAST_VOID])
                             ->whereNull('bast_document_id');
                     });
                 })
@@ -58,7 +58,7 @@ class BastController extends Controller
             if ($selectedOfficer) {
                 $paOrders = PaOrder::query()
                     ->where('qc_status', PaOrder::QC_STATUS_PASSED)
-                    ->where('current_status', PaOrder::QC_STATUS_PASSED)
+                    ->whereIn('current_status', [PaOrder::QC_STATUS_PASSED, PaOrder::BLUEPRINT_STATUS_BAST_VOID])
                     ->where('current_officer_id', $selectedOfficer->id)
                     ->whereNull('bast_document_id')
                     ->whereDoesntHave('bastItems')
@@ -155,14 +155,14 @@ class BastController extends Controller
                 return $belongsToOffice
                     && (int) $paOrder->current_officer_id === (int) $officer->id
                     && $paOrder->qc_status === PaOrder::QC_STATUS_PASSED
-                    && $paOrder->current_status === PaOrder::QC_STATUS_PASSED
+                    && in_array($paOrder->current_status, [PaOrder::QC_STATUS_PASSED, PaOrder::BLUEPRINT_STATUS_BAST_VOID], true)
                     && blank($paOrder->bast_document_id)
                     && ! $paOrder->bastItems()->exists();
             });
 
             if ($eligibleOrders->count() !== count($validated['pa_ids'])) {
                 throw ValidationException::withMessages([
-                    'pa_ids' => 'Semua PA harus milik petugas yang dipilih, lolos QC, belum masuk BAST, dan berada pada KP yang dipilih.',
+                    'pa_ids' => 'Semua PA harus milik petugas yang dipilih, lolos QC, belum masuk BAST aktif, dan berada pada KP yang dipilih.',
                 ]);
             }
 
