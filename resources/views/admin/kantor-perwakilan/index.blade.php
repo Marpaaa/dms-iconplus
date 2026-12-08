@@ -36,8 +36,8 @@
                 <div>
                     <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Koordinat</label>
                     <div class="grid grid-cols-2 gap-2">
-                        <input type="number" step="0.0001" name="latitude" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="Latitude">
-                        <input type="number" step="0.0001" name="longitude" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="Longitude">
+                        <input type="number" step="any" name="latitude" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="Latitude">
+                        <input type="number" step="any" name="longitude" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white focus:outline-none" placeholder="Longitude">
                     </div>
                 </div>
                 <div class="md:col-span-3 flex justify-end">
@@ -62,21 +62,25 @@
                         @forelse ($kantorPerwakilan as $kp)
                             <tr class="hover:bg-slate-50/60">
                                 <td class="px-5 py-4">
-                                    <form method="POST" action="{{ route('admin.kantor-perwakilan.update', $kp) }}" class="mb-2 flex items-center gap-2">
+                                    <form id="edit-kp-{{ $kp->id }}" method="POST" action="{{ route('admin.kantor-perwakilan.update', $kp) }}" class="space-y-2">
                                         @csrf
                                         @method('PATCH')
-                                        <input type="hidden" name="nama" value="{{ $kp->nama }}">
-                                        <input type="text" name="kode" value="{{ $kp->kode }}" maxlength="30" pattern="[A-Za-z0-9_-]+" aria-label="Kode KP {{ $kp->nama }}" class="w-24 rounded-lg border border-slate-200 px-2 py-1 text-xs uppercase" required>
-                                        <button type="submit" class="rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100">Simpan kode</button>
+                                        <div class="flex items-center gap-2">
+                                            <input type="text" name="nama" value="{{ old('nama', $kp->nama) }}" aria-label="Nama KP" class="min-w-0 flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm font-semibold text-slate-800" required>
+                                            <input type="text" name="kode" value="{{ old('kode', $kp->kode) }}" maxlength="30" pattern="[A-Za-z0-9_-]+" aria-label="Kode KP {{ $kp->nama }}" class="w-24 rounded-lg border border-slate-200 px-2 py-1.5 text-xs uppercase" required>
+                                        </div>
+                                        <input type="text" name="alamat" value="{{ old('alamat', $kp->alamat) }}" aria-label="Alamat KP {{ $kp->nama }}" placeholder="Alamat KP" class="w-full rounded-lg border border-slate-200 px-2 py-1.5 text-xs text-slate-600">
                                     </form>
-                                    <p class="font-semibold text-slate-800">{{ $kp->nama }}</p>
-                                    <p class="text-xs text-slate-400">{{ $kp->alamat ?? '-' }}</p>
                                 </td>
                                 <td class="px-5 py-4 text-slate-500">
-                                    <div>{{ $kp->latitude ?? '-' }} / {{ $kp->longitude ?? '-' }}</div>
-                                    <div class="text-xs text-slate-400">{{ $kp->regions_count ?? 0 }} wilayah · {{ $kp->officers_count ?? 0 }} petugas</div>
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <input form="edit-kp-{{ $kp->id }}" type="number" step="any" name="latitude" value="{{ old('latitude', $kp->latitude) }}" aria-label="Latitude KP {{ $kp->nama }}" placeholder="Latitude" class="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-xs">
+                                        <input form="edit-kp-{{ $kp->id }}" type="number" step="any" name="longitude" value="{{ old('longitude', $kp->longitude) }}" aria-label="Longitude KP {{ $kp->nama }}" placeholder="Longitude" class="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-xs">
+                                    </div>
+                                    <div class="mt-2 text-xs text-slate-400">{{ $kp->regions_count ?? 0 }} wilayah · {{ $kp->officers_count ?? 0 }} petugas</div>
                                 </td>
                                 <td class="px-5 py-4">
+                                    <button form="edit-kp-{{ $kp->id }}" type="submit" class="mb-2 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700">Simpan</button>
                                     <form method="POST" action="{{ route('admin.kantor-perwakilan.destroy', $kp) }}" onsubmit="return confirm('Hapus Kantor Perwakilan ini?')">
                                         @csrf
                                         @method('DELETE')

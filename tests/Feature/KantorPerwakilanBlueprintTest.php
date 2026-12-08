@@ -138,4 +138,41 @@ class KantorPerwakilanBlueprintTest extends TestCase
             ->assertSee('Kode KP')
             ->assertSee('TSM');
     }
+
+    public function test_admin_can_edit_kp_address_and_location(): void
+    {
+        $adminRole = Role::firstOrCreate(['name' => 'admin']);
+        $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
+        $kantor = KantorPerwakilan::create([
+            'nama' => 'KP Bandung',
+            'kode' => 'BDG',
+            'alamat' => 'Alamat lama',
+            'latitude' => -6.9175,
+            'longitude' => 107.6191,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.kantor-perwakilan.index'))
+            ->assertOk()
+            ->assertSee('name="alamat"', false)
+            ->assertSee('name="latitude"', false)
+            ->assertSee('name="longitude"', false);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.kantor-perwakilan.update', $kantor), [
+                'nama' => 'KP Bandung',
+                'kode' => 'BDG',
+                'alamat' => 'Jl. Asia Afrika No. 1, Kota Bandung',
+                'latitude' => -6.9219,
+                'longitude' => 107.6071,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('kantor_perwakilan', [
+            'id' => $kantor->id,
+            'alamat' => 'Jl. Asia Afrika No. 1, Kota Bandung',
+            'latitude' => -6.9219,
+            'longitude' => 107.6071,
+        ]);
+    }
 }
