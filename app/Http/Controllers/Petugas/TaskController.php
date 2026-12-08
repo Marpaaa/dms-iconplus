@@ -579,7 +579,7 @@ class TaskController extends Controller
 
     private function storeEvidence(Request $request, PaOrder $paOrder, string $field, string $type): void
     {
-        $path = $request->file($field)->store('evidence/' . $paOrder->pa_number, 'public');
+        $path = $request->file($field)->store('evidence/' . $paOrder->pa_number, 'evidence');
         $evidence = [
             'type' => $type,
             'file_path' => $path,
@@ -605,7 +605,7 @@ class TaskController extends Controller
         $fromStatus = $paOrder->current_status;
 
         if ($request->hasFile('foto_kendala')) {
-            $path = $request->file('foto_kendala')->store('evidence/' . $paOrder->pa_number, 'public');
+            $path = $request->file('foto_kendala')->store('evidence/' . $paOrder->pa_number, 'evidence');
 
             $paOrder->evidences()->create([
                 'type' => 'kendala',

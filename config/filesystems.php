@@ -60,6 +60,31 @@ return [
             'report' => false,
         ],
 
+        // Foto evidence petugas. Di production diarahkan ke object storage
+        // S3 (Awan Ember) dengan EVIDENCE_STORAGE=s3; lokal tetap memakai
+        // folder lama supaya data evidence lama tidak perlu dipindah.
+        'evidence' => env('EVIDENCE_STORAGE', 'local') === 's3'
+            ? [
+                'driver' => 's3',
+                'key' => env('AWS_ACCESS_KEY_ID'),
+                'secret' => env('AWS_SECRET_ACCESS_KEY'),
+                'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
+                'bucket' => env('AWS_BUCKET'),
+                'url' => env('AWS_URL'),
+                'endpoint' => env('AWS_ENDPOINT'),
+                'use_path_style_endpoint' => env('AWS_USE_PATH_STYLE_ENDPOINT', true),
+                'visibility' => 'private',
+                'throw' => true,
+                'report' => false,
+            ]
+            : [
+                'driver' => 'local',
+                'root' => storage_path('app/public'),
+                'visibility' => 'private',
+                'throw' => true,
+                'report' => false,
+            ],
+
     ],
 
     /*

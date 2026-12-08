@@ -21,12 +21,18 @@ class EvidenceController extends Controller
         $filePath = ltrim((string) $evidence->file_path, '/');
         $normalizedPath = preg_replace('#^public/#', '', $filePath) ?? $filePath;
 
+        // Evidence baru tersimpan di disk evidence (S3 di production).
+        // Fallback ke disk public untuk file lama sebelum migrasi storage.
+        $disk = Storage::disk('evidence')->exists($normalizedPath)
+            ? 'evidence'
+            : 'public';
+
         abort_unless(
-            Storage::disk('public')->exists($normalizedPath),
+            Storage::disk($disk)->exists($normalizedPath),
             404,
             'File evidence tidak ditemukan.'
         );
 
-        return Storage::disk('public')->response($normalizedPath);
+        return Storage::disk($disk)->response($normalizedPath);
     }
 }

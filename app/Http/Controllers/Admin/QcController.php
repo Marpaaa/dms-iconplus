@@ -192,7 +192,7 @@ class QcController extends Controller
                     $sheet->setCellValue($cell, '-');
                 } else {
                     $relativePath = preg_replace('#^public/#', '', ltrim((string) $evidence->file_path, '/')) ?? '';
-                    $absolutePath = $relativePath !== '' ? Storage::disk('public')->path($relativePath) : '';
+                    $absolutePath = $this->qcEvidenceTempPath($relativePath, $tempPaths);
 
                     if ($absolutePath === '' || ! is_file($absolutePath)) {
                         $sheet->setCellValue($cell, 'File tidak ditemukan');
@@ -240,6 +240,49 @@ class QcController extends Controller
         }, $filename, [
             'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
+    }
+
+    /**
+     * Ambil evidence dari disk evidence (S3 di production) ke file sementara
+     * lokal agar bisa ditempel ke Excel, lalu file sementara dihapus setelah
+     * export selesai. Fallback ke disk public untuk evidence lama.
+     */
+    private function qcEvidenceTempPath(string $relativePath, array &$tempPaths): string
+    {
+        if ($relativePath === '') {
+            return '';
+        }
+
+        foreach (['evidence', 'public'] as $disk) {
+            try {
+                if (! Storage::disk($disk)->exists($relativePath)) {
+                    continue;
+                }
+
+                $contents = Storage::disk($disk)->get($relativePath);
+            } catch (\Throwable) {
+                continue;
+            }
+
+            if (! is_string($contents) || $contents === '') {
+                continue;
+            }
+
+            $extension = pathinfo($relativePath, PATHINFO_EXTENSION);
+            $tempPath = tempnam(sys_get_temp_dir(), 'qc-evidence-')
+                . ($extension !== '' ? '.' . $extension : '');
+
+            if (file_put_contents($tempPath, $contents) === false) {
+                @unlink($tempPath);
+                return '';
+            }
+
+            $tempPaths[] = $tempPath;
+
+            return $tempPath;
+        }
+
+        return '';
     }
 
     /** Buat thumbnail JPEG kecil agar export tidak membengkak oleh foto asli. */
