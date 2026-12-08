@@ -64,7 +64,7 @@ class OfficerController extends Controller
                 'employee_code' => $data['employee_code'],
                 'name' => $data['name'],
                 'phone' => $data['phone'] ?? null,
-                'region_id' => $data['region_id'],
+                'region_id' => $data['region_id'] ?? null,
                 'kantor_perwakilan_id' => $data['kantor_perwakilan_id'] ?? null,
                 'is_active' => $data['is_active'] ?? true,
             ]);
@@ -90,7 +90,7 @@ class OfficerController extends Controller
             'name' => $data['name'],
             'employee_code' => $data['employee_code'],
             'phone' => $data['phone'] ?? null,
-            'region_id' => $data['region_id'],
+            'region_id' => $data['region_id'] ?? null,
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'] ?? $officer->kantor_perwakilan_id,
             'is_active' => $data['is_active'] ?? $officer->is_active,
         ]);

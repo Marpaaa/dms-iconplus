@@ -37,15 +37,6 @@
                     </select>
                 </div>
                 <div>
-                    <label class="mb-1 block text-sm font-medium text-slate-700">Wilayah</label>
-                    <select name="region_id" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none">
-                        <option value="">Pilih wilayah</option>
-                        @foreach (App\Models\Region::orderBy('kabupaten_kota')->get() as $region)
-                            <option value="{{ $region->id }}" {{ old('region_id') == $region->id ? 'selected' : '' }}>{{ $region->kabupaten_kota }}</option>
-                        @endforeach
-                    </select>
-                </div>
-                <div>
                     <label class="mb-1 block text-sm font-medium text-slate-700">Status Aktif</label>
                     <select name="is_active" class="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-sky-500 focus:outline-none">
                         <option value="1" {{ old('is_active', 1) == 1 ? 'selected' : '' }}>Aktif</option>

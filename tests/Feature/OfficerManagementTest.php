@@ -65,6 +65,41 @@ class OfficerManagementTest extends TestCase
         $this->assertDatabaseCount('officers', 0);
     }
 
+    public function test_updating_officer_does_not_require_region(): void
+    {
+        $admin = $this->userWithRole('admin');
+        $office = \App\Models\KantorPerwakilan::create(['nama' => 'KP Bandung', 'kode' => 'BDG']);
+        $officer = Officer::create([
+            'employee_code' => 'TK-100001',
+            'name' => 'Petugas Lama',
+            'phone' => '081234567890',
+            'region_id' => null,
+            'kantor_perwakilan_id' => $office->id,
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.petugas.edit', $officer))
+            ->assertOk()
+            ->assertDontSee('>Wilayah</label>', false);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.petugas.update', $officer), [
+                'name' => 'Marva Radithya',
+                'employee_code' => 'TK-100001',
+                'phone' => '082888391357',
+                'kantor_perwakilan_id' => $office->id,
+                'is_active' => 1,
+            ])
+            ->assertSessionHasNoErrors();
+
+        $this->assertDatabaseHas('officers', [
+            'id' => $officer->id,
+            'name' => 'Marva Radithya',
+            'region_id' => null,
+        ]);
+    }
+
     private function userWithRole(string $roleName): User
     {
         $role = Role::create(['name' => $roleName]);

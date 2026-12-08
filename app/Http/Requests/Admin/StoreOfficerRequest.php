@@ -21,7 +21,7 @@ class StoreOfficerRequest extends FormRequest
             'name' => ['required', 'string', 'max:150'],
             'employee_code' => ['required', 'string', 'max:50', Rule::unique('officers', 'employee_code')->ignore($officerId)],
             'phone' => ['nullable', 'string', 'max:30'],
-            'region_id' => ['required', 'exists:regions,id'],
+            'region_id' => ['nullable', 'exists:regions,id'],
             'kantor_perwakilan_id' => ['nullable', 'exists:kantor_perwakilan,id'],
             'is_active' => ['nullable', 'boolean'],
             'user_email' => [$isUpdate ? 'nullable' : 'required', 'email', Rule::unique('users', 'email')],
