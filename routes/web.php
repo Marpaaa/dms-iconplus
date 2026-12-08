@@ -120,7 +120,6 @@ Route::middleware('auth')->group(function () {
         Route::post('/assignments/batch-preview', [AssignmentController::class, 'batchPreview'])->name('assignments.batch-preview');
         Route::post('/assignments/add-to-batch', [AssignmentController::class, 'addToBatch'])->name('assignments.add-to-batch');
         Route::get('/assignments/template', [AssignmentController::class, 'template'])->name('assignments.template');
-        Route::post('/assignments/{officer}/remind', [AssignmentController::class, 'remind'])->name('assignments.remind');
         Route::get('/assignments', [AssignmentController::class, 'index'])->name('assignments.index');
         Route::patch('/assignments/{assignment}', [AssignmentController::class, 'reassign'])->name('assignments.reassign');
 

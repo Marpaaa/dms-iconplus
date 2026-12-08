@@ -581,35 +581,6 @@ class AssignmentController extends Controller
         ]);
     }
 
-    /**
-     * FR-06: ubah assignment manual (pindah petugas / lepas dari petugas).
-     */
-    public function remind(Request $request, Officer $officer, WhatsappReminderService $whatsappReminderService)
-    {
-        $this->authorize('generateAssignment');
-
-        $office = $request->filled('kantor_perwakilan_id')
-            ? KantorPerwakilan::find($request->integer('kantor_perwakilan_id'))
-            : $officer->kantorPerwakilan;
-        $region = $request->filled('region_id')
-            ? Region::findOrFail($request->integer('region_id'))
-            : $officer->region;
-
-        $areaName = $office?->nama ?? $region?->kabupaten_kota;
-        $activePaOrders = $whatsappReminderService->officerActivePaOrders($officer, $office);
-        if ($activePaOrders->isEmpty()) {
-            return redirect()->back()->with('error', 'Petugas ini belum punya PA aktif untuk dikirim sebagai reminder WhatsApp.');
-        }
-        $message = $whatsappReminderService->buildPaListMessage($activePaOrders);
-        $waUrl = $whatsappReminderService->send($officer, $message, $areaName, $activePaOrders->count());
-
-        if ($waUrl) {
-            return redirect()->back()->with('status', 'Reminder WhatsApp dikirim ke ' . $officer->name . '.');
-        }
-
-        return redirect()->back()->with('error', 'Nomor WhatsApp petugas belum tersedia untuk dikirim reminder.');
-    }
-
     public function reassign(Request $request, Assignment $assignment)
     {
         $this->authorize('update', $assignment);

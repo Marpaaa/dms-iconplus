@@ -102,11 +102,6 @@
 							<div class="mt-3 flex flex-wrap gap-2">
 								@php($waMessage = app(\App\Services\WhatsappReminderService::class)->buildPaListMessage($officer->currentPaOrders))
 								<button type="button" data-copy-message="{{ $waMessage }}" @disabled($waMessage === '') class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Salin pesan WhatsApp</button>
-								<form method="POST" action="{{ route('admin.assignments.remind', $officer) }}" class="inline-block">
-									@csrf
-									<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
-									<button type="submit" class="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700">Kirim reminder</button>
-								</form>
 							</div>
 						</div>
 					@empty
