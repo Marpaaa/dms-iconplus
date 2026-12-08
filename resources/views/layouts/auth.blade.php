@@ -50,16 +50,16 @@
 
                     <div class="mt-8 grid grid-cols-3 gap-4">
                         <div class="rounded-xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                            <p class="text-sm font-semibold">Auto-Assignment</p>
-                            <p class="mt-1 text-xs text-slate-300">Disposisi tugas otomatis ke petugas lapangan berbasis rayon.</p>
+                            <p class="text-sm font-semibold">Pembagian Tugas</p>
+                            <p class="mt-1 text-xs text-slate-300">Pembagian PA ke petugas berdasarkan KP dan wilayah.</p>
                         </div>
                         <div class="rounded-xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                            <p class="text-sm font-semibold">SLA Tracking</p>
-                            <p class="mt-1 text-xs text-slate-300">Pemantauan aging & prioritas tiket secara real-time.</p>
+                            <p class="text-sm font-semibold">Pemantauan SLA</p>
+                            <p class="mt-1 text-xs text-slate-300">Pemantauan status pekerjaan dan SLA deaktivasi.</p>
                         </div>
                         <div class="rounded-xl border border-white/10 bg-white/10 p-4 backdrop-blur">
-                            <p class="text-sm font-semibold">Bukti Foto & BAP</p>
-                            <p class="mt-1 text-xs text-slate-300">Validasi foto perangkat & berita acara serah terima.</p>
+                            <p class="text-sm font-semibold">Bukti Foto & BAST</p>
+                            <p class="mt-1 text-xs text-slate-300">Foto perangkat divalidasi lewat QC dan dokumen BAST.</p>
                         </div>
                     </div>
                 </div>

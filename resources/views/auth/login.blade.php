@@ -82,8 +82,6 @@
                 <label for="password" class="block text-xs font-semibold uppercase tracking-wide text-slate-600">
                     Kata Sandi
                 </label>
-                {{-- [ASUMSI] belum ada alur reset password di scope Phase 1 --}}
-                        <span class="text-xs text-slate-300" title="Hubungi Admin untuk reset password">Lupa kata sandi?</span>
             </div>
             <div class="relative">
                 <span class="pointer-events-none absolute inset-y-0 left-3 flex items-center text-slate-400">
