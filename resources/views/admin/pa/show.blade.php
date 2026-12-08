@@ -114,6 +114,7 @@
                     @php
                         $geocodeBadge = match ($paOrder->geocode_status) {
                             \App\Models\PaOrder::GEOCODE_STATUS_OK => ['Lokasi ditemukan', 'bg-emerald-100 text-emerald-700'],
+                            \App\Models\PaOrder::GEOCODE_STATUS_REVIEW => ['Perlu dicek', 'bg-amber-100 text-amber-700'],
                             \App\Models\PaOrder::GEOCODE_STATUS_FAILED => ['Perlu tindakan', 'bg-rose-100 text-rose-700'],
                             default => ['Menunggu geocoding', 'bg-amber-100 text-amber-700'],
                         };

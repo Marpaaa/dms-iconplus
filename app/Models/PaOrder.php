@@ -73,6 +73,7 @@ class PaOrder extends Model
 
     public const GEOCODE_STATUS_PENDING = 'PENDING';
     public const GEOCODE_STATUS_OK = 'OK';
+    public const GEOCODE_STATUS_REVIEW = 'REVIEW';
     public const GEOCODE_STATUS_FAILED = 'FAILED';
 
     public const QC_STATUS_PENDING = 'PENDING';

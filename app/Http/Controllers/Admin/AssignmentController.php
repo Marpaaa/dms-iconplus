@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\GenerateAssignmentRequest;
+use App\Jobs\GeocodePaAddress;
 use App\Models\Assignment;
 use App\Models\KantorPerwakilan;
 use App\Models\Officer;
@@ -231,6 +232,7 @@ class AssignmentController extends Controller
         $skipped = [];
         $createdCount = 0;
         $seen = [];
+        $geocodeCandidates = [];
         foreach ($batchRows as $row) {
             $number = $row['pa_number'];
             $key = mb_strtoupper(trim($number));
@@ -290,6 +292,14 @@ class AssignmentController extends Controller
             }
 
             $paIds[] = $pa->id;
+            $geocodeCandidates[] = $pa;
+        }
+
+        $geocodeQueued = 0;
+        foreach ($geocodeCandidates as $index => $candidate) {
+            if (GeocodePaAddress::queueIfConfigured($candidate, intdiv($index, 5))) {
+                $geocodeQueued++;
+            }
         }
 
         session(['assignment_batch' => [
@@ -303,7 +313,11 @@ class AssignmentController extends Controller
         if ($createdCount > 0) {
             $status .= ' (' . $createdCount . ' baru masuk Master PA)';
         }
-        $status .= ', ' . count($skipped) . ' dilewati. Pilih petugas lalu Generate Tugas.';
+        $status .= ', ' . count($skipped) . ' dilewati.';
+        if ($geocodeQueued > 0) {
+            $status .= ' ' . $geocodeQueued . ' PA tanpa koordinat masuk antrean geocoding.';
+        }
+        $status .= ' Pilih petugas lalu Generate Tugas.';
 
         return redirect()
             ->route('admin.assignments.index', ['kantor_perwakilan_id' => $office->id])

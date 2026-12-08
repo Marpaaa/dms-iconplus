@@ -10,8 +10,12 @@ use App\Models\Role;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Bus;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 use Tests\TestCase;
 
 class PaGeocodingTest extends TestCase
@@ -127,6 +131,7 @@ class PaGeocodingTest extends TestCase
 
     public function test_admin_can_retry_geocoding_for_failed_pa(): void
     {
+        config(['services.google_maps.key' => 'test-geocoding-key']);
         Bus::fake();
         $admin = $this->userWithRole('admin');
         $paOrder = PaOrder::factory()->create([
@@ -143,6 +148,125 @@ class PaGeocodingTest extends TestCase
         $this->assertSame(PaOrder::GEOCODE_STATUS_PENDING, $paOrder->fresh()->geocode_status);
         $this->assertNull($paOrder->fresh()->geocode_error);
         Bus::assertDispatched(GeocodePaAddress::class, fn (GeocodePaAddress $job) => $job->paOrderId === $paOrder->id);
+    }
+
+    public function test_approximate_google_result_is_saved_for_review(): void
+    {
+        config(['services.google_maps.key' => 'test-geocoding-key']);
+        Http::fake([
+            'maps.googleapis.com/*' => Http::response([
+                'status' => 'OK',
+                'results' => [[
+                    'partial_match' => true,
+                    'geometry' => [
+                        'location' => ['lat' => -6.91, 'lng' => 107.61],
+                        'location_type' => 'APPROXIMATE',
+                    ],
+                ]],
+            ]),
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'address' => 'Kampung Contoh, Bandung',
+            'latitude' => null,
+            'longitude' => null,
+            'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
+        ]);
+
+        GeocodePaAddress::dispatchSync($paOrder->id);
+
+        $this->assertSame(PaOrder::GEOCODE_STATUS_REVIEW, $paOrder->fresh()->geocode_status);
+        $this->assertStringContainsString('perkiraan', $paOrder->fresh()->geocode_error);
+    }
+
+    public function test_exact_same_address_reuses_coordinates_without_api_call(): void
+    {
+        config(['services.google_maps.key' => 'test-geocoding-key']);
+        Http::fake();
+        PaOrder::factory()->create([
+            'address' => 'Jalan Asia Afrika 1',
+            'wilayah' => 'Kota Bandung',
+            'kecamatan' => 'Sumur Bandung',
+            'kelurahan' => 'Braga',
+            'latitude' => -6.921,
+            'longitude' => 107.607,
+            'geocode_status' => PaOrder::GEOCODE_STATUS_OK,
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'address' => 'Jalan Asia Afrika 1',
+            'wilayah' => 'Kota Bandung',
+            'kecamatan' => 'Sumur Bandung',
+            'kelurahan' => 'Braga',
+            'latitude' => null,
+            'longitude' => null,
+            'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
+        ]);
+
+        GeocodePaAddress::dispatchSync($paOrder->id);
+
+        $this->assertSame(-6.921, $paOrder->fresh()->latitude);
+        $this->assertSame(107.607, $paOrder->fresh()->longitude);
+        Http::assertNothingSent();
+    }
+
+    public function test_monthly_geocoding_limit_stops_api_call(): void
+    {
+        config([
+            'services.google_maps.key' => 'test-geocoding-key',
+            'services.google_maps.geocoding_monthly_limit' => 1,
+        ]);
+        Cache::put('google_maps_geocoding_usage_' . now()->format('Y_m'), 1, now()->addDay());
+        Http::fake();
+        $paOrder = PaOrder::factory()->create([
+            'address' => 'Jalan Asia Afrika 1, Bandung',
+            'latitude' => null,
+            'longitude' => null,
+            'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
+        ]);
+
+        GeocodePaAddress::dispatchSync($paOrder->id);
+
+        $this->assertSame(PaOrder::GEOCODE_STATUS_FAILED, $paOrder->fresh()->geocode_status);
+        $this->assertStringContainsString('Batas geocoding bulanan', $paOrder->fresh()->geocode_error);
+        Http::assertNothingSent();
+    }
+
+    public function test_master_import_queues_geocoding_only_when_api_key_is_configured(): void
+    {
+        $admin = $this->userWithRole('admin');
+        \App\Models\KantorPerwakilan::create(['kode' => 'BDG', 'nama' => 'KP Bandung']);
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getActiveSheet()->fromArray([
+            ['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE'],
+            ['PA-GEO-IMPORT', 'CUST-GEO', 'Pelanggan Geo', '', '', 'Jalan Asia Afrika 1', 'Kota Bandung, Sumur Bandung, Braga', 'BDG', now()->toDateString(), '', '', ''],
+        ], null, 'A1');
+        $path = tempnam(sys_get_temp_dir(), 'import-geocode') . '.xlsx';
+        (new Xlsx($spreadsheet))->save($path);
+        $file = new UploadedFile($path, 'import-geocode.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+
+        config(['services.google_maps.key' => null]);
+        Bus::fake();
+        $this->actingAs($admin)
+            ->post(route('admin.pa.import'), ['pa_file' => $file])
+            ->assertRedirect()
+            ->assertSessionHas('status', '1 PA baru masuk Master Data PA. Geocoding otomatis belum aktif karena API key belum dikonfigurasi.');
+        Bus::assertNothingDispatched();
+
+        config(['services.google_maps.key' => 'test-geocoding-key']);
+        Bus::fake();
+        $spreadsheet2 = new Spreadsheet();
+        $spreadsheet2->getActiveSheet()->fromArray([
+            ['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE'],
+            ['PA-GEO-IMPORT-2', 'CUST-GEO-2', 'Pelanggan Geo 2', '', '', 'Jalan Asia Afrika 2', 'Kota Bandung, Sumur Bandung, Braga', 'BDG', now()->toDateString(), '', '', ''],
+        ], null, 'A1');
+        $path2 = tempnam(sys_get_temp_dir(), 'import-geocode-2') . '.xlsx';
+        (new Xlsx($spreadsheet2))->save($path2);
+        $file2 = new UploadedFile($path2, 'import-geocode-2.xlsx', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', null, true);
+
+        $this->actingAs($admin)
+            ->post(route('admin.pa.import'), ['pa_file' => $file2])
+            ->assertRedirect()
+            ->assertSessionHas('status', '1 PA baru masuk Master Data PA. 1 PA tanpa koordinat masuk antrean geocoding.');
+        Bus::assertDispatchedTimes(GeocodePaAddress::class, 1);
     }
 
     public function test_backfill_command_queues_only_existing_pa_without_coordinates(): void

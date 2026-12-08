@@ -211,7 +211,8 @@
 								@php
 									$locationStatus = match ($paOrder->geocode_status) {
 										\App\Models\PaOrder::GEOCODE_STATUS_OK => ['Siap', 'text-emerald-700'],
-										\App\Models\PaOrder::GEOCODE_STATUS_FAILED => ['Gagal', 'text-rose-700'],
+										\App\Models\PaOrder::GEOCODE_STATUS_REVIEW => ['Perlu dicek', 'text-amber-700'],
+									\App\Models\PaOrder::GEOCODE_STATUS_FAILED => ['Gagal', 'text-rose-700'],
 										default => ['Antrean', 'text-amber-700'],
 									};
 								@endphp
