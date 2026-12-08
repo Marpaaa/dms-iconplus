@@ -99,7 +99,7 @@
                         @if ($currentTaskCoordinates)
                             {{ number_format($currentTaskCoordinates['lat'], 5) }}, {{ number_format($currentTaskCoordinates['lng'], 5) }}
                         @else
-                            -
+                            Belum ada koordinat — navigasi memakai alamat PA di Google Maps.
                         @endif
                     </p>
                 </div>
@@ -111,7 +111,7 @@
             <div class="mt-4 grid grid-cols-2 gap-2">
                 @if ($currentTaskNavigationUrl)
                     <x-mobile.btn-dark :href="$currentTaskNavigationUrl" target="_blank" rel="noopener noreferrer" class="w-full px-2 text-xs">
-                        Navigasi ke PA ini
+                        Ke Lokasi via Google Maps
                     </x-mobile.btn-dark>
                 @endif
                 @can('start', $paOrder)

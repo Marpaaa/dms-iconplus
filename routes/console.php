@@ -19,8 +19,8 @@ Artisan::command('dummy:evidence {--pa=} {--count=10} {--force}', function () {
 })->purpose('Generate dummy photo evidence for QC preview');
 
 Artisan::command('pa:geocode-missing', function () {
-    if (blank(config('services.google_maps.key'))) {
-        $this->error('GOOGLE_MAPS_API_KEY belum dikonfigurasi.');
+    if (blank(config('services.geoapify.key')) && blank(config('services.google_maps.key'))) {
+        $this->error('API key geocoding belum dikonfigurasi.');
 
         return 1;
     }
@@ -39,7 +39,7 @@ Artisan::command('pa:geocode-missing', function () {
                     'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
                     'geocode_error' => null,
                 ]);
-                GeocodePaAddress::dispatch($paOrder->id);
+                GeocodePaAddress::dispatch($paOrder->id)->delay(now()->addSeconds(intdiv($queued, 5)));
                 $queued++;
             }
         });

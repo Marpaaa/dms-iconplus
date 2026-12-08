@@ -12,6 +12,7 @@ use App\Models\QcRejectReason;
 use App\Models\SlaSetting;
 use App\Observers\MasterDataAuditObserver;
 use App\Observers\PaOrderObserver;
+use App\Services\GeoapifyAddressGeocoder;
 use App\Services\GoogleMapsAddressGeocoder;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
@@ -23,7 +24,11 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
-        $this->app->bind(AddressGeocoder::class, GoogleMapsAddressGeocoder::class);
+        $this->app->bind(AddressGeocoder::class, function ($app) {
+            return filled(config('services.geoapify.key'))
+                ? $app->make(GeoapifyAddressGeocoder::class)
+                : $app->make(GoogleMapsAddressGeocoder::class);
+        });
     }
 
     public function boot(): void

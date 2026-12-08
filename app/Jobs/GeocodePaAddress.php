@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Contracts\AddressGeocoder;
 use App\Exceptions\GeocodingConfigurationException;
+use App\Exceptions\GeocodingQuotaException;
 use App\Models\PaOrder;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -33,7 +34,7 @@ class GeocodePaAddress implements ShouldQueue
      */
     public static function queueIfConfigured(PaOrder $paOrder, int $delaySeconds = 0, bool $force = false): bool
     {
-        if (blank(config('services.google_maps.key'))
+        if ((blank(config('services.geoapify.key')) && blank(config('services.google_maps.key')))
             || blank($paOrder->address)
             || (is_numeric($paOrder->latitude) && is_numeric($paOrder->longitude))
             || (! $force && $paOrder->geocode_status === PaOrder::GEOCODE_STATUS_FAILED)) {
@@ -85,6 +86,14 @@ class GeocodePaAddress implements ShouldQueue
 
         try {
             $coordinates = $geocoder->geocode($paOrder);
+        } catch (GeocodingQuotaException $exception) {
+            $paOrder->update([
+                'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
+                'geocode_error' => $exception->getMessage(),
+            ]);
+            $this->release($exception->retryAfterSeconds);
+
+            return;
         } catch (GeocodingConfigurationException $exception) {
             $this->markFailed($paOrder, $exception->getMessage());
 

@@ -482,7 +482,7 @@ class PetugasHistoryTest extends TestCase
 
         $response->assertOk();
         $response->assertSee('Lanjut ke PA Terdekat');
-        $response->assertSee('Navigasi ke PA ini');
+        $response->assertSee('Ke Lokasi via Google Maps');
         $response->assertSee('Gunakan lokasi saya');
         $response->assertSee('akurasi ±14 m');
         $response->assertSee('name="lat" value="-6.9"', false);
@@ -490,6 +490,46 @@ class PetugasHistoryTest extends TestCase
         $response->assertSee('name="accuracy" value="14.2"', false);
         $response->assertSee(route('petugas.tasks.show', $nextPa));
         $response->assertSee('https://www.google.com/maps/dir/');
+    }
+
+    public function test_petugas_navigation_uses_full_address_when_pa_has_no_coordinates(): void
+    {
+        Role::query()->create(['name' => 'petugas']);
+        $user = User::factory()->create([
+            'role_id' => Role::where('name', 'petugas')->value('id'),
+            'is_active' => true,
+        ]);
+        $kantor = \App\Models\KantorPerwakilan::create([
+            'nama' => 'KP Bandung',
+            'kode' => 'BDG',
+            'latitude' => -6.9175,
+            'longitude' => 107.6191,
+        ]);
+        $officer = \App\Models\Officer::factory()->create([
+            'user_id' => $user->id,
+            'kantor_perwakilan_id' => $kantor->id,
+            'is_active' => true,
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'pa_number' => 'PA-TANPA-KOORDINAT',
+            'address' => 'Jalan Asia Afrika Nomor 1',
+            'wilayah' => 'Kota Bandung',
+            'kecamatan' => 'Sumur Bandung',
+            'kelurahan' => 'Braga',
+            'latitude' => null,
+            'longitude' => null,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('petugas.tasks.show', $paOrder) . '?lat=-6.9&lng=107.6');
+
+        $destination = urlencode('Jalan Asia Afrika Nomor 1, Braga, Sumur Bandung, Kota Bandung, Indonesia');
+        $response->assertOk()
+            ->assertSee('Belum ada koordinat — navigasi memakai alamat PA di Google Maps.')
+            ->assertSee('destination=' . $destination, false)
+            ->assertDontSee('destination=-6.9175,107.6191', false);
     }
 
     public function test_petugas_cannot_complete_pa_that_belongs_to_another_officer(): void

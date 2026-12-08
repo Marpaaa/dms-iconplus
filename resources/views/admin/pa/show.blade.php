@@ -124,6 +124,7 @@
                 @if ($paOrder->geocode_error)
                     <p class="mt-3 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-700">{{ $paOrder->geocode_error }}</p>
                 @endif
+                <p class="mt-2 text-[11px] text-slate-500">Geocoding oleh <a class="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · data © <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
 
                 @can('update', $paOrder)
                     <form method="POST" action="{{ route('admin.pa.coordinates', $paOrder) }}" class="mt-4 grid gap-3 border-t border-sky-200 pt-4 sm:grid-cols-2">

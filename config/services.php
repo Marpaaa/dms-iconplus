@@ -35,6 +35,12 @@ return [
         ],
     ],
 
+    'geoapify' => [
+        'key' => env('GEOAPIFY_API_KEY'),
+        'geocoding_url' => env('GEOAPIFY_GEOCODING_URL', 'https://api.geoapify.com/v1/geocode/search'),
+        'geocoding_daily_limit' => (int) env('GEOAPIFY_GEOCODING_DAILY_LIMIT', 2500),
+    ],
+
     'google_maps' => [
         'key' => env('GOOGLE_MAPS_API_KEY'),
         'geocoding_url' => env('GOOGLE_MAPS_GEOCODING_URL', 'https://maps.googleapis.com/maps/api/geocode/json'),

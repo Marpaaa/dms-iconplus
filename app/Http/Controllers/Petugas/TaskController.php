@@ -188,12 +188,37 @@ class TaskController extends Controller
         return $label . ' dari tugas sebelumnya';
     }
 
-    private function taskCoordinates(PaOrder $task): ?array
+    private function customerCoordinates(PaOrder $task): ?array
     {
         if (is_numeric($task->latitude) && is_numeric($task->longitude)
             && (float) $task->latitude >= -90 && (float) $task->latitude <= 90
             && (float) $task->longitude >= -180 && (float) $task->longitude <= 180) {
             return ['lat' => (float) $task->latitude, 'lng' => (float) $task->longitude];
+        }
+
+        return null;
+    }
+
+    private function taskAddressQuery(PaOrder $task): string
+    {
+        $parts = collect([
+            $task->address,
+            $task->kelurahan_display,
+            $task->kecamatan_display,
+            $task->kabupaten_display,
+            'Indonesia',
+        ])->map(fn ($part) => trim((string) $part))->filter()->unique()->values();
+
+        return $parts->isNotEmpty()
+            ? $parts->implode(', ')
+            : trim((string) ($task->customer_name ?: $task->pa_number ?: 'lokasi PA'));
+    }
+
+    private function taskCoordinates(PaOrder $task): ?array
+    {
+        $customerCoordinates = $this->customerCoordinates($task);
+        if ($customerCoordinates !== null) {
+            return $customerCoordinates;
         }
 
         if ($task->kantorPerwakilan && is_numeric($task->kantorPerwakilan->latitude) && is_numeric($task->kantorPerwakilan->longitude)) {
@@ -228,10 +253,10 @@ class TaskController extends Controller
             return null;
         }
 
-        $coordinates = $this->taskCoordinates($task);
+        $coordinates = $this->customerCoordinates($task);
 
         if ($coordinates === null) {
-            $destination = trim((string) ($task->address ?: $task->customer_name ?: $task->pa_number ?: 'lokasi PA'));
+            $destination = $this->taskAddressQuery($task);
 
             if ($originLat !== null && $originLng !== null) {
                 return 'https://www.google.com/maps/dir/?api=1&origin=' . $originLat . ',' . $originLng
@@ -277,15 +302,13 @@ class TaskController extends Controller
 
     private function taskRoutePlace(PaOrder $task): ?string
     {
-        $coordinates = $this->taskCoordinates($task);
+        $coordinates = $this->customerCoordinates($task);
 
         if ($coordinates !== null) {
             return $coordinates['lat'] . ',' . $coordinates['lng'];
         }
 
-        $address = trim((string) ($task->address ?: $task->customer_name ?: $task->pa_number));
-
-        return $address !== '' ? $address : null;
+        return $this->taskAddressQuery($task);
     }
 
     private function buildWazeDirectionUrl(?PaOrder $task, ?float $originLat, ?float $originLng): ?string
@@ -294,10 +317,10 @@ class TaskController extends Controller
             return null;
         }
 
-        $coordinates = $this->taskCoordinates($task);
+        $coordinates = $this->customerCoordinates($task);
 
         if ($coordinates === null) {
-            $query = urlencode(trim((string) ($task->address ?: $task->customer_name ?: $task->pa_number ?: 'lokasi PA')));
+            $query = urlencode($this->taskAddressQuery($task));
 
             return 'https://www.waze.com/ul?q=' . $query;
         }
@@ -353,7 +376,7 @@ class TaskController extends Controller
             'nextTaskWazeUrl' => $nextTaskWazeUrl,
             'currentTaskNavigationUrl' => $currentTaskNavigationUrl,
             'currentTaskWazeUrl' => $currentTaskWazeUrl,
-            'currentTaskCoordinates' => $this->taskCoordinates($paOrder),
+            'currentTaskCoordinates' => $this->customerCoordinates($paOrder),
             'originLat' => $originLat,
             'originLng' => $originLng,
             'locationAccuracy' => $locationAccuracy,

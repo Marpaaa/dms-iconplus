@@ -64,6 +64,14 @@ class PaOrderController extends Controller
                 PaOrder::BLUEPRINT_STATUS_PAID,
             ],
             'kantorPerwakilans' => KantorPerwakilan::query()->orderBy('nama')->get(),
+            'geocodeQuotaWaiting' => PaOrder::query()
+                ->where('geocode_status', PaOrder::GEOCODE_STATUS_PENDING)
+                ->where('geocode_error', 'like', 'Batas geocoding%')
+                ->count(),
+            'geocodeQuotaStopped' => PaOrder::query()
+                ->where('geocode_status', PaOrder::GEOCODE_STATUS_FAILED)
+                ->where('geocode_error', 'like', 'Batas geocoding%')
+                ->count(),
         ]);
     }
 
@@ -169,7 +177,7 @@ class PaOrderController extends Controller
         }
 
         if (! GeocodePaAddress::queueIfConfigured($paOrder, force: true)) {
-            return back()->with('status', 'Geocoding belum aktif karena GOOGLE_MAPS_API_KEY belum dikonfigurasi di server.');
+            return back()->with('status', 'Geocoding belum aktif karena API key Geoapify/Google belum dikonfigurasi di server.');
         }
 
         return back()->with('status', 'Geocoding PA masuk antrean. Muat ulang halaman setelah worker selesai.');
@@ -360,7 +368,7 @@ class PaOrderController extends Controller
         }
         if ($geocodeQueued > 0) {
             $message .= ' ' . $geocodeQueued . ' PA tanpa koordinat masuk antrean geocoding.';
-        } elseif (blank(config('services.google_maps.key'))
+        } elseif (blank(config('services.geoapify.key')) && blank(config('services.google_maps.key'))
             && collect($geocodeCandidates)->contains(fn (PaOrder $candidate) => filled($candidate->address)
                 && ($candidate->latitude === null || $candidate->longitude === null)
                 && $candidate->geocode_status !== PaOrder::GEOCODE_STATUS_FAILED)) {

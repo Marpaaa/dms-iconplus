@@ -22,6 +22,16 @@ class PaGeocodingTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        config([
+            'services.geoapify.key' => null,
+            'services.google_maps.key' => null,
+        ]);
+    }
+
     public function test_geocode_job_saves_google_coordinates_for_pa_address(): void
     {
         config(['services.google_maps.key' => 'test-geocoding-key']);
@@ -269,6 +279,93 @@ class PaGeocodingTest extends TestCase
         Bus::assertDispatchedTimes(GeocodePaAddress::class, 1);
     }
 
+    public function test_geoapify_is_used_before_google_and_saves_coordinates(): void
+    {
+        config([
+            'services.geoapify.key' => 'test-geoapify-key',
+            'services.google_maps.key' => 'test-google-key',
+        ]);
+        Http::fake([
+            'api.geoapify.com/*' => Http::response([
+                'results' => [[
+                    'lat' => -6.921,
+                    'lon' => 107.607,
+                    'result_type' => 'building',
+                    'rank' => ['confidence' => 0.95, 'match_type' => 'full_match'],
+                ]],
+            ]),
+            'maps.googleapis.com/*' => Http::response(['status' => 'ZERO_RESULTS']),
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'address' => 'Jalan Asia Afrika 1',
+            'wilayah' => 'Kota Bandung',
+            'kecamatan' => 'Sumur Bandung',
+            'kelurahan' => 'Braga',
+            'latitude' => null,
+            'longitude' => null,
+            'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
+        ]);
+
+        GeocodePaAddress::dispatchSync($paOrder->id);
+
+        $this->assertSame(PaOrder::GEOCODE_STATUS_OK, $paOrder->fresh()->geocode_status);
+        $this->assertSame(-6.921, $paOrder->fresh()->latitude);
+        Http::assertSent(fn (ClientRequest $request) => str_contains($request->url(), 'api.geoapify.com')
+            && $request['apiKey'] === 'test-geoapify-key'
+            && $request['filter'] === 'countrycode:id');
+        Http::assertNotSent(fn (ClientRequest $request) => str_contains($request->url(), 'maps.googleapis.com'));
+    }
+
+    public function test_geoapify_low_confidence_result_is_saved_for_review(): void
+    {
+        config(['services.geoapify.key' => 'test-geoapify-key']);
+        Http::fake([
+            'api.geoapify.com/*' => Http::response([
+                'results' => [[
+                    'lat' => -6.91,
+                    'lon' => 107.61,
+                    'result_type' => 'district',
+                    'rank' => ['confidence' => 0.6, 'match_type' => 'match_by_city_or_disrict'],
+                ]],
+            ]),
+        ]);
+        $paOrder = PaOrder::factory()->create([
+            'address' => 'Kampung Contoh',
+            'wilayah' => 'Kota Bandung',
+            'latitude' => null,
+            'longitude' => null,
+            'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
+        ]);
+
+        GeocodePaAddress::dispatchSync($paOrder->id);
+
+        $this->assertSame(PaOrder::GEOCODE_STATUS_REVIEW, $paOrder->fresh()->geocode_status);
+    }
+
+    public function test_geoapify_daily_limit_keeps_pa_pending_without_api_call(): void
+    {
+        config([
+            'services.geoapify.key' => 'test-geoapify-key',
+            'services.geoapify.geocoding_daily_limit' => 1,
+        ]);
+        Cache::put('geoapify_geocoding_usage_' . now()->format('Y_m_d'), 1, now()->addDay());
+        Http::fake();
+        $paOrder = PaOrder::factory()->create([
+            'address' => 'Jalan Asia Afrika 1, Bandung',
+            'latitude' => null,
+            'longitude' => null,
+            'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
+        ]);
+
+        // dispatchSync menjalankan job langsung; release() pada antrean sync
+        // tidak menjadwalkan ulang, tetapi status harus tetap PENDING.
+        GeocodePaAddress::dispatchSync($paOrder->id);
+
+        $this->assertSame(PaOrder::GEOCODE_STATUS_PENDING, $paOrder->fresh()->geocode_status);
+        $this->assertStringContainsString('Batas geocoding harian', $paOrder->fresh()->geocode_error);
+        Http::assertNothingSent();
+    }
+
     public function test_backfill_command_queues_only_existing_pa_without_coordinates(): void
     {
         config(['services.google_maps.key' => 'test-geocoding-key']);
@@ -293,14 +390,14 @@ class PaGeocodingTest extends TestCase
         Bus::assertDispatched(GeocodePaAddress::class, fn (GeocodePaAddress $job) => $job->paOrderId === $missingCoordinates->id);
     }
 
-    public function test_backfill_command_requires_google_api_key(): void
+    public function test_backfill_command_requires_geocoding_api_key(): void
     {
         config(['services.google_maps.key' => null]);
         Bus::fake();
         PaOrder::factory()->create(['address' => 'Jalan Asia Afrika 1, Bandung']);
 
         $this->artisan('pa:geocode-missing')
-            ->expectsOutput('GOOGLE_MAPS_API_KEY belum dikonfigurasi.')
+            ->expectsOutput('API key geocoding belum dikonfigurasi.')
             ->assertExitCode(1);
 
         Bus::assertNothingDispatched();

@@ -42,6 +42,13 @@
 			</div>
 		</div>
 
+		@if (($geocodeQuotaWaiting ?? 0) > 0 || ($geocodeQuotaStopped ?? 0) > 0)
+			<div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+				<p class="font-semibold">Batas geocoding tercapai, proses dimatikan sementara supaya tidak berbayar.</p>
+				<p class="mt-1">{{ number_format($geocodeQuotaWaiting ?? 0) }} PA menunggu periode berikutnya dan {{ number_format($geocodeQuotaStopped ?? 0) }} PA berhenti di batas kuota. Tidak ada permintaan berbayar yang diteruskan.</p>
+			</div>
+		@endif
+
 		@can('uploadPa')
 		{{-- Upload Excel + tambah PA manual --}}
 		@if(session('status'))
@@ -232,5 +239,6 @@
 		@if ($paOrders->hasPages())
 			<div class="border-t border-slate-100 px-5 py-3">{{ $paOrders->links() }}</div>
 		@endif
+		<p class="border-t border-slate-100 px-5 py-2 text-[11px] text-slate-400">Geocoding oleh <a class="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · data © <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
 	</div>
 @endsection
