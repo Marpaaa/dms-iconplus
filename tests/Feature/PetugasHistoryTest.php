@@ -566,6 +566,9 @@ class PetugasHistoryTest extends TestCase
             ->assertSee('Ambil Foto')
             ->assertSee('Pilih File')
             ->assertSee('capture="environment"', false)
+            ->assertSee('data-camera-open', false)
+            ->assertSee('data-camera-modal', false)
+            ->assertSee('Jepret Foto')
             ->assertSee($dirtyAddress)
             ->assertSee('query=' . $destination, false)
             ->assertDontSee('query=' . urlencode($dirtyAddress), false);

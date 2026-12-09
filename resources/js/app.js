@@ -45,6 +45,12 @@ document.addEventListener('DOMContentLoaded', () => {
 	document.querySelectorAll('[data-file-preview]').forEach((wrapper) => {
 		const input = wrapper.querySelector('[data-file-input]');
 		const cameraInput = wrapper.querySelector('[data-camera-input]');
+		const cameraOpen = wrapper.querySelector('[data-camera-open]');
+		const cameraModal = wrapper.querySelector('[data-camera-modal]');
+		const cameraVideo = wrapper.querySelector('[data-camera-video]');
+		const cameraCancel = wrapper.querySelector('[data-camera-cancel]');
+		const cameraCapture = wrapper.querySelector('[data-camera-capture]');
+		let cameraStream = null;
 		const selected = wrapper.querySelector('[data-file-selected]');
 		const name = wrapper.querySelector('[data-file-name]');
 		const image = wrapper.querySelector('[data-file-image]');
@@ -82,6 +88,57 @@ document.addEventListener('DOMContentLoaded', () => {
 				image.classList.add('hidden');
 			}
 		};
+
+		const closeCamera = () => {
+			cameraStream?.getTracks().forEach((track) => track.stop());
+			cameraStream = null;
+			if (cameraVideo) cameraVideo.srcObject = null;
+			cameraModal?.classList.add('hidden');
+			cameraModal?.classList.remove('flex');
+		};
+
+		cameraOpen?.addEventListener('click', async () => {
+			if (!navigator.mediaDevices?.getUserMedia || !cameraModal || !cameraVideo) {
+				cameraInput?.click();
+				return;
+			}
+
+			try {
+				cameraStream = await navigator.mediaDevices.getUserMedia({
+					video: { facingMode: { ideal: 'environment' } },
+					audio: false,
+				});
+				cameraVideo.srcObject = cameraStream;
+				cameraModal.classList.remove('hidden');
+				cameraModal.classList.add('flex');
+				await cameraVideo.play();
+			} catch (error) {
+				closeCamera();
+				cameraInput?.click();
+			}
+		});
+
+		cameraCancel?.addEventListener('click', closeCamera);
+		cameraCapture?.addEventListener('click', () => {
+			if (!cameraVideo?.videoWidth || !cameraVideo?.videoHeight) return;
+
+			const maxWidth = 1920;
+			const scale = Math.min(1, maxWidth / cameraVideo.videoWidth);
+			const canvas = document.createElement('canvas');
+			canvas.width = Math.round(cameraVideo.videoWidth * scale);
+			canvas.height = Math.round(cameraVideo.videoHeight * scale);
+			canvas.getContext('2d')?.drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
+			canvas.toBlob((blob) => {
+				if (!blob) return;
+
+				const file = new File([blob], `foto-${Date.now()}.jpg`, { type: 'image/jpeg' });
+				const transfer = new DataTransfer();
+				transfer.items.add(file);
+				input.files = transfer.files;
+				closeCamera();
+				update();
+			}, 'image/jpeg', 0.9);
+		});
 
 		input.addEventListener('change', update);
 		cameraInput?.addEventListener('change', () => {
