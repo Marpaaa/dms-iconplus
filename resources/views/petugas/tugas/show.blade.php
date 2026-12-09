@@ -45,7 +45,7 @@
                         </ul>
                     </div>
                 @endif
-                <p class="mt-3 text-xs leading-5 text-rose-800">Tekan Mulai Revisi, ulangi checklist Close ICRM, lalu kirim ulang untuk QC.</p>
+                <p class="mt-3 text-xs leading-5 text-rose-800">Tekan Mulai Revisi, ulangi checklist Close PA, lalu kirim ulang untuk QC.</p>
             </x-mobile.card>
         @endif
 
@@ -203,14 +203,14 @@
             <x-mobile.card id="close-icrm" class="scroll-mt-24 p-5">
                 <div class="flex items-start justify-between gap-3">
                     <div>
-                        <x-mobile.pill-label tone="blue">Close ICRM</x-mobile.pill-label>
+                        <x-mobile.pill-label tone="blue">Close PA</x-mobile.pill-label>
                         <h2 class="mt-2 text-lg font-extrabold text-slate-950">Langkah {{ $currentStep }} dari 6</h2>
                     </div>
                     <x-mobile.status-badge :status="$savedStep >= 6 ? 'DONE' : ($savedStep > 0 ? 'ON_PROGRESS' : 'ASSIGNED')" :label="$savedStep >= 6 ? 'Selesai' : ($savedStep > 0 ? 'Berjalan' : 'Belum dimulai')" />
                 </div>
                 <x-mobile.progress-bar class="mt-4" :percent="$stepProgress" label="Progres checklist" />
 
-                <ol class="mt-4 grid grid-cols-2 gap-2" aria-label="Tahapan checklist Close ICRM">
+                <ol class="mt-4 grid grid-cols-2 gap-2" aria-label="Tahapan checklist Close PA">
                     @foreach ($stepLabels as $stepNo => $stepLabel)
                         @php
                             $stepClass = $stepNo <= $savedStep

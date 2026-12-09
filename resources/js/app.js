@@ -44,6 +44,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
 	document.querySelectorAll('[data-file-preview]').forEach((wrapper) => {
 		const input = wrapper.querySelector('[data-file-input]');
+		const cameraInput = wrapper.querySelector('[data-camera-input]');
 		const selected = wrapper.querySelector('[data-file-selected]');
 		const name = wrapper.querySelector('[data-file-name]');
 		const image = wrapper.querySelector('[data-file-image]');
@@ -83,8 +84,17 @@ document.addEventListener('DOMContentLoaded', () => {
 		};
 
 		input.addEventListener('change', update);
+		cameraInput?.addEventListener('change', () => {
+			if (!cameraInput.files?.length) return;
+
+			const transfer = new DataTransfer();
+			Array.from(cameraInput.files).forEach((file) => transfer.items.add(file));
+			input.files = transfer.files;
+			update();
+		});
 		clear.addEventListener('click', () => {
 			input.value = '';
+			if (cameraInput) cameraInput.value = '';
 			update();
 		});
 	});
