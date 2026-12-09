@@ -71,10 +71,7 @@ class PaOrder extends Model
     public const STATUS_KENDALA = 'KENDALA';
     public const STATUS_CLOSE_ICRM = 'CLOSE_ICRM';
 
-    public const GEOCODE_STATUS_PENDING = 'PENDING';
     public const GEOCODE_STATUS_OK = 'OK';
-    public const GEOCODE_STATUS_REVIEW = 'REVIEW';
-    public const GEOCODE_STATUS_FAILED = 'FAILED';
 
     public const QC_STATUS_PENDING = 'PENDING';
     public const QC_STATUS_PASSED = 'PASSED';

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers\Admin;
 
-use App\Jobs\GeocodePaAddress;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\CorrectPaRequest;
 use App\Models\KantorPerwakilan;
@@ -64,14 +63,6 @@ class PaOrderController extends Controller
                 PaOrder::BLUEPRINT_STATUS_PAID,
             ],
             'kantorPerwakilans' => KantorPerwakilan::query()->orderBy('nama')->get(),
-            'geocodeQuotaWaiting' => PaOrder::query()
-                ->where('geocode_status', PaOrder::GEOCODE_STATUS_PENDING)
-                ->where('geocode_error', 'like', 'Batas geocoding%')
-                ->count(),
-            'geocodeQuotaStopped' => PaOrder::query()
-                ->where('geocode_status', PaOrder::GEOCODE_STATUS_FAILED)
-                ->where('geocode_error', 'like', 'Batas geocoding%')
-                ->count(),
         ]);
     }
 
@@ -113,10 +104,6 @@ class PaOrderController extends Controller
         ]);
 
         $wilayah = PaOrder::normalizeWilayahInput($data['wilayah'] ?? null, $data['kecamatan'] ?? null, $data['kelurahan'] ?? null);
-        $addressChanged = trim((string) $paOrder->address) !== trim((string) ($data['address'] ?? ''))
-            || $paOrder->wilayah !== $wilayah['wilayah']
-            || $paOrder->kecamatan !== $wilayah['kecamatan']
-            || $paOrder->kelurahan !== $wilayah['kelurahan'];
         $paOrder->update([
             'pa_number' => trim($data['pa_number']),
             'customer_id' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : null,
@@ -131,10 +118,6 @@ class PaOrderController extends Controller
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'],
             'pa_date' => $data['pa_date'],
         ]);
-
-        if ($addressChanged) {
-            GeocodePaAddress::queueIfConfigured($paOrder, force: true);
-        }
 
         return back()->with('status', 'PA ' . trim($data['pa_number']) . ' berhasil diperbarui.');
     }
@@ -164,24 +147,6 @@ class PaOrderController extends Controller
         return back()->with('status', 'Koordinat pelanggan berhasil disimpan.');
     }
 
-    public function queueGeocoding(Request $request, PaOrder $paOrder)
-    {
-        $this->authorize('update', $paOrder);
-
-        if (is_numeric($paOrder->latitude) && is_numeric($paOrder->longitude)) {
-            return back()->with('status', 'Koordinat PA sudah tersedia; ubah koordinat manual bila perlu diperbaiki.');
-        }
-
-        if (blank($paOrder->address)) {
-            return back()->with('status', 'Alamat PA belum diisi, jadi geocoding belum bisa dijalankan.');
-        }
-
-        if (! GeocodePaAddress::queueIfConfigured($paOrder, force: true)) {
-            return back()->with('status', 'Geocoding belum aktif karena API key Geoapify/Google belum dikonfigurasi di server.');
-        }
-
-        return back()->with('status', 'Geocoding PA masuk antrean. Muat ulang halaman setelah worker selesai.');
-    }
 
     /**
      * Template Excel import Master PA: NO PA | ID PELANGGAN | NAMA PELANGGAN | ID PLN | TELEPON | ALAMAT | WILAYAH | KP | TANGGAL PA | CATATAN | LATITUDE | LONGITUDE.
@@ -213,9 +178,9 @@ class PaOrderController extends Controller
             ['3. Kolom WILAYAH diisi format Kabupaten, Kecamatan, Kelurahan (mis. Sukabumi, Simpenan, Cidadap). Sistem otomatis memisahkannya menjadi kabupaten, kecamatan, dan kelurahan.'],
             ['4. Kolom KP diisi nama kota (Bandung / Tasikmalaya / Cirebon), kode (BDG/CRB/TSM), atau nama KP (mis. KP Bandung). Kalau KP tidak ditemukan, baris dilewati. Kalau dikosongkan, PA dibuat tanpa KP.'],
             ['5. Kolom TANGGAL PA diisi tanggal (format YYYY-MM-DD, mis. 2026-12-06). Kalau dikosongkan, dipakai tanggal hari ini.'],
-            ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) boleh dikosongkan. Kalau kosong tetapi ALAMAT dan WILAYAH terisi, sistem mengantrekan geocoding otomatis; hasilnya tetap perlu dicek bila status Lokasi = Perlu dicek.'],
+            ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) boleh dikosongkan. PA tanpa koordinat tetap bisa dinavigasi petugas memakai alamatnya di Google Maps.'],
             ['7. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
-            ['8. PA yang sudah ada tidak dibuat ulang; nama pelanggan, koordinat, dan wilayahnya dilengkapi bila masih kosong. PA lama yang koordinatnya kosong dan status geocoding-nya masih antre juga ikut diantrekan.'],
+            ['8. PA yang sudah ada tidak dibuat ulang; nama pelanggan, koordinat, dan wilayahnya dilengkapi bila masih kosong.'],
             ['9. File template lama (6 kolom), template 11 kolom tanpa NAMA PELANGGAN, dan template 13 kolom dengan KECAMATAN/KELURAHAN terpisah masih bisa diupload seperti biasa.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
@@ -266,7 +231,6 @@ class PaOrderController extends Controller
         $updated = 0;
         $skipped = [];
         $seen = [];
-        $geocodeCandidates = [];
         foreach ($rows as $row) {
             $number = $row['pa_number'];
             $key = mb_strtoupper(trim($number));
@@ -313,7 +277,6 @@ class PaOrderController extends Controller
                 } else {
                     $skipped[] = ['pa_number' => $number, 'alasan' => 'Sudah ada di Master Data PA'];
                 }
-                $geocodeCandidates[] = $paOrder;
                 continue;
             }
 
@@ -343,20 +306,12 @@ class PaOrderController extends Controller
                     'kantor_perwakilan_id' => $kantor?->id,
                     'latitude' => $row['latitude'],
                     'longitude' => $row['longitude'],
-                    'geocode_status' => $row['latitude'] !== null && $row['longitude'] !== null ? PaOrder::GEOCODE_STATUS_OK : PaOrder::GEOCODE_STATUS_PENDING,
+                    'geocode_status' => $row['latitude'] !== null && $row['longitude'] !== null ? PaOrder::GEOCODE_STATUS_OK : null,
                     'pa_date' => $row['pa_date'] ?? now()->toDateString(),
                     'current_status' => PaOrder::STATUS_UNASSIGNED,
                 ]
             );
             $created++;
-            $geocodeCandidates[] = $paOrder;
-        }
-
-        $geocodeQueued = 0;
-        foreach ($geocodeCandidates as $index => $candidate) {
-            if (GeocodePaAddress::queueIfConfigured($candidate, intdiv($index, 5))) {
-                $geocodeQueued++;
-            }
         }
 
         $message = $created . ' PA baru masuk Master Data PA.';
@@ -365,14 +320,6 @@ class PaOrderController extends Controller
         }
         if ($skipped !== []) {
             $message .= ' ' . count($skipped) . ' dilewati.';
-        }
-        if ($geocodeQueued > 0) {
-            $message .= ' ' . $geocodeQueued . ' PA tanpa koordinat masuk antrean geocoding.';
-        } elseif (blank(config('services.geoapify.key')) && blank(config('services.google_maps.key'))
-            && collect($geocodeCandidates)->contains(fn (PaOrder $candidate) => filled($candidate->address)
-                && ($candidate->latitude === null || $candidate->longitude === null)
-                && $candidate->geocode_status !== PaOrder::GEOCODE_STATUS_FAILED)) {
-            $message .= ' Geocoding otomatis belum aktif karena API key belum dikonfigurasi.';
         }
 
         return back()->with('status', $message)->with('pa_import_skipped', array_slice($skipped, 0, 20));
@@ -403,7 +350,7 @@ class PaOrderController extends Controller
         ]);
 
         $wilayah = PaOrder::normalizeWilayahInput($data['wilayah'] ?? null, $data['kecamatan'] ?? null, $data['kelurahan'] ?? null);
-        $paOrder = PaOrder::create([
+        PaOrder::create([
             'pa_number' => trim($data['pa_number']),
             'customer_id' => filled($data['customer_id'] ?? null) ? trim($data['customer_id']) : null,
             'id_pln' => filled($data['id_pln'] ?? null) ? trim($data['id_pln']) : null,
@@ -418,15 +365,11 @@ class PaOrderController extends Controller
             'pa_date' => $data['pa_date'],
             'latitude' => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
-            'geocode_status' => filled($data['latitude'] ?? null) && filled($data['longitude'] ?? null) ? PaOrder::GEOCODE_STATUS_OK : PaOrder::GEOCODE_STATUS_PENDING,
+            'geocode_status' => filled($data['latitude'] ?? null) && filled($data['longitude'] ?? null) ? PaOrder::GEOCODE_STATUS_OK : null,
             'current_status' => PaOrder::STATUS_UNASSIGNED,
         ]);
 
-        $queued = GeocodePaAddress::queueIfConfigured($paOrder);
         $message = 'PA ' . trim($data['pa_number']) . ' berhasil ditambahkan ke Master Data PA.';
-        if ($queued) {
-            $message .= ' Koordinatnya masuk antrean geocoding.';
-        }
 
         return back()->with('status', $message);
     }

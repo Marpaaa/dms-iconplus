@@ -54,19 +54,6 @@ class PaMasterTest extends TestCase
             ->assertSee('ASSIGNED');
     }
 
-    public function test_pa_master_warns_when_geocoding_quota_is_reached(): void
-    {
-        $admin = $this->userWithRole('admin');
-        PaOrder::factory()->create([
-            'geocode_status' => PaOrder::GEOCODE_STATUS_PENDING,
-            'geocode_error' => 'Batas geocoding harian aplikasi sudah tercapai; antrean dilanjutkan besok.',
-        ]);
-
-        $this->actingAs($admin)
-            ->get(route('admin.pa.index'))
-            ->assertOk()
-            ->assertSee('Batas geocoding tercapai, proses dimatikan sementara supaya tidak berbayar.');
-    }
 
     public function test_admin_can_search_pa_by_wilayah_and_filter_by_kp(): void
     {
@@ -166,7 +153,6 @@ class PaMasterTest extends TestCase
 
     public function test_admin_can_import_pa_from_excel(): void
     {
-        config(['services.geoapify.key' => null, 'services.google_maps.key' => null]);
         $admin = $this->userWithRole('admin');
         $kpBandung = \App\Models\KantorPerwakilan::create(['kode' => 'BDG', 'nama' => 'KP Bandung']);
         PaOrder::factory()->create(['pa_number' => 'PA-IMP-ADA']);
@@ -181,7 +167,7 @@ class PaMasterTest extends TestCase
                 ]),
             ])
             ->assertRedirect()
-            ->assertSessionHas('status', '2 PA baru masuk Master Data PA. 1 PA lama dilengkapi nama pelanggan/koordinat/wilayahnya. 1 dilewati. Geocoding otomatis belum aktif karena API key belum dikonfigurasi.');
+            ->assertSessionHas('status', '2 PA baru masuk Master Data PA. 1 PA lama dilengkapi nama pelanggan/koordinat/wilayahnya. 1 dilewati.');
 
         $this->assertDatabaseHas('pa_orders', [
             'pa_number' => 'PA-IMP-001',

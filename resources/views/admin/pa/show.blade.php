@@ -107,24 +107,12 @@
                             @if ($paOrder->latitude !== null && $paOrder->longitude !== null)
                                 {{ number_format($paOrder->latitude, 7) }}, {{ number_format($paOrder->longitude, 7) }}
                             @else
-                                Belum tersedia; rute petugas memakai koordinat wilayah sementara.
+                                Belum tersedia; navigasi petugas memakai alamat PA di Google Maps.
                             @endif
                         </p>
                     </div>
-                    @php
-                        $geocodeBadge = match ($paOrder->geocode_status) {
-                            \App\Models\PaOrder::GEOCODE_STATUS_OK => ['Lokasi ditemukan', 'bg-emerald-100 text-emerald-700'],
-                            \App\Models\PaOrder::GEOCODE_STATUS_REVIEW => ['Perlu dicek', 'bg-amber-100 text-amber-700'],
-                            \App\Models\PaOrder::GEOCODE_STATUS_FAILED => ['Perlu tindakan', 'bg-rose-100 text-rose-700'],
-                            default => ['Menunggu geocoding', 'bg-amber-100 text-amber-700'],
-                        };
-                    @endphp
-                    <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ $geocodeBadge[1] }}">{{ $geocodeBadge[0] }}</span>
+                    <span class="rounded-full px-2.5 py-1 text-xs font-semibold {{ ($paOrder->latitude !== null && $paOrder->longitude !== null) ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700' }}">{{ ($paOrder->latitude !== null && $paOrder->longitude !== null) ? 'Koordinat tersedia' : 'Tanpa koordinat' }}</span>
                 </div>
-                @if ($paOrder->geocode_error)
-                    <p class="mt-3 rounded-lg border border-rose-200 bg-white px-3 py-2 text-xs text-rose-700">{{ $paOrder->geocode_error }}</p>
-                @endif
-                <p class="mt-2 text-[11px] text-slate-500">Geocoding oleh <a class="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · data © <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
 
                 @can('update', $paOrder)
                     <form method="POST" action="{{ route('admin.pa.coordinates', $paOrder) }}" class="mt-4 grid gap-3 border-t border-sky-200 pt-4 sm:grid-cols-2">
@@ -140,12 +128,6 @@
                         <button class="rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 sm:col-span-2">Simpan koordinat manual</button>
                     </form>
 
-                    @if (blank($paOrder->latitude) && filled($paOrder->address))
-                        <form method="POST" action="{{ route('admin.pa.geocode', $paOrder) }}" class="mt-3">
-                            @csrf
-                            <button class="rounded-lg border border-sky-300 bg-white px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-sky-100">{{ $paOrder->geocode_status === \App\Models\PaOrder::GEOCODE_STATUS_FAILED ? 'Coba geocoding lagi' : 'Masukkan geocoding ke antrean' }}</button>
-                        </form>
-                    @endif
                 @endcan
             </section>
 

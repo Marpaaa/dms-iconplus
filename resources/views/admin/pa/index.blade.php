@@ -42,13 +42,6 @@
 			</div>
 		</div>
 
-		@if (($geocodeQuotaWaiting ?? 0) > 0 || ($geocodeQuotaStopped ?? 0) > 0)
-			<div class="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-				<p class="font-semibold">Batas geocoding tercapai, proses dimatikan sementara supaya tidak berbayar.</p>
-				<p class="mt-1">{{ number_format($geocodeQuotaWaiting ?? 0) }} PA menunggu periode berikutnya dan {{ number_format($geocodeQuotaStopped ?? 0) }} PA berhenti di batas kuota. Tidak ada permintaan berbayar yang diteruskan.</p>
-			</div>
-		@endif
-
 		@can('uploadPa')
 		{{-- Upload Excel + tambah PA manual --}}
 		@if(session('status'))
@@ -216,12 +209,9 @@
 							<td class="px-5 py-4"><x-badge-status :status="$paOrder->current_status" /></td>
 							<td class="px-5 py-4">
 								@php
-									$locationStatus = match ($paOrder->geocode_status) {
-										\App\Models\PaOrder::GEOCODE_STATUS_OK => ['Siap', 'text-emerald-700'],
-										\App\Models\PaOrder::GEOCODE_STATUS_REVIEW => ['Perlu dicek', 'text-amber-700'],
-									\App\Models\PaOrder::GEOCODE_STATUS_FAILED => ['Gagal', 'text-rose-700'],
-										default => ['Antrean', 'text-amber-700'],
-									};
+									$locationStatus = ($paOrder->latitude !== null && $paOrder->longitude !== null)
+										? ['Siap', 'text-emerald-700']
+										: ['Tanpa koordinat', 'text-amber-700'];
 								@endphp
 								<span class="text-xs font-semibold {{ $locationStatus[1] }}">{{ $locationStatus[0] }}</span>
 								@if ($paOrder->latitude !== null && $paOrder->longitude !== null)
@@ -239,6 +229,5 @@
 		@if ($paOrders->hasPages())
 			<div class="border-t border-slate-100 px-5 py-3">{{ $paOrders->links() }}</div>
 		@endif
-		<p class="border-t border-slate-100 px-5 py-2 text-[11px] text-slate-400">Geocoding oleh <a class="underline" href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a> · data © <a class="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></p>
 	</div>
 @endsection
