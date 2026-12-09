@@ -7,6 +7,7 @@ use App\Http\Requests\Petugas\CompletePaRequest;
 use App\Http\Requests\Petugas\KendalaPaRequest;
 use App\Models\Evidence;
 use App\Models\Officer;
+use App\Services\AddressQueryCleaner;
 use App\Services\RouteOrderingService;
 use App\Models\KendalaReason;
 use App\Models\PaOrder;
@@ -201,16 +202,15 @@ class TaskController extends Controller
 
     private function taskAddressQuery(PaOrder $task): string
     {
-        $parts = collect([
-            $task->address,
+        $query = AddressQueryCleaner::clean($task->address, [
             $task->kelurahan_display,
             $task->kecamatan_display,
             $task->kabupaten_display,
             'Indonesia',
-        ])->map(fn ($part) => trim((string) $part))->filter()->unique()->values();
+        ]);
 
-        return $parts->isNotEmpty()
-            ? $parts->implode(', ')
+        return $query !== ''
+            ? $query
             : trim((string) ($task->customer_name ?: $task->pa_number ?: 'lokasi PA'));
     }
 

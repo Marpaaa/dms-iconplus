@@ -532,6 +532,41 @@ class PetugasHistoryTest extends TestCase
             ->assertDontSee('destination=-6.9175,107.6191', false);
     }
 
+    public function test_petugas_navigation_cleans_dirty_address_without_changing_original(): void
+    {
+        Role::query()->create(['name' => 'petugas']);
+        $user = User::factory()->create([
+            'role_id' => Role::where('name', 'petugas')->value('id'),
+            'is_active' => true,
+        ]);
+        $officer = \App\Models\Officer::factory()->create([
+            'user_id' => $user->id,
+            'is_active' => true,
+        ]);
+        $dirtyAddress = 'REFF_CONTOH AE SALES/SMB KP.CONTOH RT 001 RW 002 DS.SUKAMAJU KEC.CILAKU';
+        $paOrder = PaOrder::factory()->create([
+            'pa_number' => 'PA-ALAMAT-KOTOR',
+            'address' => $dirtyAddress,
+            'wilayah' => 'Kabupaten Cianjur',
+            'kecamatan' => 'Cilaku',
+            'kelurahan' => 'Sukamaju',
+            'latitude' => null,
+            'longitude' => null,
+            'current_status' => PaOrder::STATUS_ASSIGNED,
+            'current_officer_id' => $officer->id,
+            'assigned_date' => now()->toDateString(),
+        ]);
+
+        $response = $this->actingAs($user)->get(route('petugas.tasks.show', $paOrder));
+
+        $destination = urlencode('Kampung Contoh RT 001 RW 002 Desa Sukamaju Kecamatan Cilaku, Kabupaten Cianjur, Indonesia');
+        $response->assertOk()
+            ->assertSee($dirtyAddress)
+            ->assertSee('query=' . $destination, false)
+            ->assertDontSee('query=' . urlencode($dirtyAddress), false);
+        $this->assertSame($dirtyAddress, $paOrder->fresh()->address);
+    }
+
     public function test_petugas_cannot_complete_pa_that_belongs_to_another_officer(): void
     {
         Role::query()->create(['name' => 'petugas']);
