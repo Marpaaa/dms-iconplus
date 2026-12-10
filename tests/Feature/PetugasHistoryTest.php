@@ -561,7 +561,7 @@ class PetugasHistoryTest extends TestCase
 
         $destination = urlencode('Kampung Contoh RT 001 RW 002 Desa Sukamaju Kecamatan Cilaku, Kabupaten Cianjur, Indonesia');
         $response->assertOk()
-            ->assertSee('Close PA')
+            ->assertSee('Close')
             ->assertDontSee('Close ICRM')
             ->assertSee('Ambil Foto')
             ->assertSee('Pilih File')

@@ -91,7 +91,7 @@ class PaOrder extends Model
             self::STATUS_ON_PROGRESS => 'Sedang dikerjakan',
             self::STATUS_DONE => 'Selesai kerja lapangan',
             self::STATUS_KENDALA => 'Kendala',
-            self::STATUS_CLOSE_ICRM => 'Close PA',
+            self::STATUS_CLOSE_ICRM => 'Close',
             self::BLUEPRINT_STATUS_PENDING_QC => 'Menunggu QC',
             self::QC_STATUS_PASSED => 'Lulus QC',
             self::QC_STATUS_REJECTED => 'Ditolak QC',

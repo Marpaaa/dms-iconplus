@@ -411,7 +411,7 @@ class TaskController extends Controller
         return back()->with('status', $isQcRevision ? 'Revisi QC dimulai. Perbaiki bagian yang ditolak lalu kirim ulang.' : 'Pekerjaan dimulai.');
     }
 
-    /** Simpan hanya langkah Close PA berikutnya setelah validasi server. */
+    /** Simpan hanya langkah Close berikutnya setelah validasi server. */
     public function closeIcrm(Request $request, PaOrder $paOrder)
     {
         $this->authorize('complete', $paOrder);
@@ -536,7 +536,7 @@ class TaskController extends Controller
                 'from_status' => $fromStatus,
                 'to_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
                 'changed_by' => $request->user()->id,
-                'note' => $isQcRevision ? 'Revisi bagian yang ditolak QC selesai dan menunggu QC ulang.' : 'Checklist Close PA lengkap; dokumen BA Pengambilan telah diunggah dan menunggu QC.',
+                'note' => $isQcRevision ? 'Revisi bagian yang ditolak QC selesai dan menunggu QC ulang.' : 'Checklist Close lengkap; dokumen BA Pengambilan telah diunggah dan menunggu QC.',
                 'changed_at' => now(),
             ]);
         }
@@ -545,7 +545,7 @@ class TaskController extends Controller
             'close_icrm_step_saved',
             'PaOrder',
             $paOrder->id,
-            "Langkah {$stepNumber} Close PA tersimpan untuk PA {$paOrder->pa_number}."
+            "Langkah {$stepNumber} Close tersimpan untuk PA {$paOrder->pa_number}."
         );
 
         if ((! $isQcRevision && $stepNumber === 6) || $isFinalRevisionStep) {

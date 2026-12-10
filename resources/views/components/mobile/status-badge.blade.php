@@ -7,7 +7,7 @@
         'ON_PROGRESS' => ['Diproses', 'bg-orange-100 text-orange-800'],
         'DONE' => ['Selesai', 'bg-emerald-100 text-emerald-800'],
         'KENDALA' => ['Kendala', 'bg-orange-100 text-orange-800'],
-        'CLOSE_ICRM' => ['Close PA', 'bg-sky-100 text-sky-800'],
+        'CLOSE_ICRM' => ['Close', 'bg-sky-100 text-sky-800'],
         'PENDING_QC' => ['Menunggu QC', 'bg-sky-100 text-sky-800'],
         'PENDING' => ['Menunggu', 'bg-amber-100 text-amber-800'],
         'PASSED' => ['Lulus QC', 'bg-emerald-100 text-emerald-800'],

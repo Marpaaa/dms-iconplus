@@ -158,7 +158,7 @@
 		<select name="status" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua status</option>
 			@foreach ($statuses as $status)
-				<option value="{{ $status }}" @selected(request('status') === $status)>{{ str_replace('_', ' ', $status) }}</option>
+				<option value="{{ $status }}" @selected(request('status') === $status)>{{ $status === 'CLOSE_ICRM' ? 'CLOSE' : str_replace('_', ' ', $status) }}</option>
 			@endforeach
 		</select>
 		<select name="kantor_perwakilan_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">

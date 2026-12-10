@@ -210,14 +210,14 @@
             <x-mobile.card id="close-icrm" class="scroll-mt-24 p-5">
                 <div class="flex items-start justify-between gap-3">
                     <div>
-                        <x-mobile.pill-label tone="blue">Close PA</x-mobile.pill-label>
+                        <x-mobile.pill-label tone="blue">Close</x-mobile.pill-label>
                         <h2 class="mt-2 text-lg font-extrabold text-slate-950">{{ $isQcRevision ? 'Revisi Langkah ' . $currentStep : 'Langkah ' . $currentStep . ' dari 6' }}</h2>
                     </div>
                     <x-mobile.status-badge :status="$savedStep >= 6 ? 'DONE' : ($savedStep > 0 ? 'ON_PROGRESS' : 'ASSIGNED')" :label="$savedStep >= 6 ? 'Selesai' : ($savedStep > 0 ? 'Berjalan' : 'Belum dimulai')" />
                 </div>
                 <x-mobile.progress-bar class="mt-4" :percent="$stepProgress" label="Progres checklist" />
 
-                <ol class="mt-4 grid grid-cols-2 gap-2" aria-label="Tahapan checklist Close PA">
+                <ol class="mt-4 grid grid-cols-2 gap-2" aria-label="Tahapan checklist Close">
                     @foreach ($stepLabels as $stepNo => $stepLabel)
                         @php
                             $stepDone = $isQcRevision ? in_array($stepNo, $revisedSteps, true) : $stepNo <= $savedStep;
