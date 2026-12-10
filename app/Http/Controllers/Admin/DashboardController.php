@@ -639,61 +639,143 @@ class DashboardController extends Controller
     }
 
     /**
-     * FR-12: export ringkas (untuk detail per-PA lengkap, lihat
-     * AgingReportController::export()).
+     * Ekspor ringkasan Control Tower sesuai kartu dan funnel yang tampil.
      */
     public function export(Request $request)
     {
         $this->authorize('exportReport');
 
-        $rows = PaOrder::with(['region', 'currentOfficer'])
-            ->when($request->filled('search'), function ($query) use ($request) {
-                $search = $request->string('search')->trim();
+        $filters = $request->validate([
+            'kantor_perwakilan_id' => ['nullable', 'integer', 'exists:kantor_perwakilan,id'],
+            'from_date' => ['nullable', 'date'],
+            'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+        ]);
 
-                $query->where(function ($query) use ($search) {
-                    $query->where('pa_number', 'like', "%{$search}%")
-                        ->orWhere('customer_id', 'like', "%{$search}%")
-                        ->orWhere('customer_name', 'like', "%{$search}%");
-                });
+        $statusCounts = $this->filteredPaOrders($filters)
+            ->selectRaw('current_status, COUNT(*) as total')
+            ->groupBy('current_status')
+            ->pluck('total', 'current_status');
+        $total = array_sum($statusCounts->toArray());
+        $doneStatuses = [
+            PaOrder::STATUS_DONE,
+            PaOrder::STATUS_CLOSE_ICRM,
+            PaOrder::BLUEPRINT_STATUS_PENDING_QC,
+            PaOrder::QC_STATUS_PASSED,
+            PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
+            PaOrder::BLUEPRINT_STATUS_BAST_VOID,
+            PaOrder::BLUEPRINT_STATUS_PAID,
+        ];
+        $done = collect($doneStatuses)->sum(fn ($status) => $statusCounts[$status] ?? 0);
+        $onProgress = $statusCounts[PaOrder::STATUS_ON_PROGRESS] ?? 0;
+        $kendala = $statusCounts[PaOrder::STATUS_KENDALA] ?? 0;
+        $percentage = fn ($count) => $total > 0 ? round($count / $total * 100, 1) : 0;
+        $sla = SlaSetting::first() ?? new SlaSetting(['sla_days' => 14]);
+        $overSla = $this->filteredPaOrders($filters)
+            ->whereNotIn('current_status', $doneStatuses)
+            ->whereDate('pa_date', '<=', now()->subDays($sla->sla_days))
+            ->count();
+        $pendingQc = $this->filteredPaOrders($filters)
+            ->where(function (Builder $query) {
+                $query->where('qc_status', PaOrder::QC_STATUS_PENDING)
+                    ->orWhere(function (Builder $query) {
+                        $query->where('current_status', PaOrder::BLUEPRINT_STATUS_PENDING_QC)
+                            ->whereNull('qc_status');
+                    });
             })
-            ->when($request->filled('status'), fn ($query) => $query->where('current_status', $request->input('status')))
-            ->when($request->filled('region_id'), fn ($query) => $query->where('region_id', $request->integer('region_id')))
-            ->when($request->filled('officer_id'), fn ($query) => $query->where('current_officer_id', $request->integer('officer_id')))
-            ->when($request->filled('pa_date'), fn ($query) => $query->whereDate('pa_date', $request->input('pa_date')))
-            ->orderBy('pa_number')
-            ->get();
+            ->count();
+        $qcPassed = $this->filteredPaOrders($filters)
+            ->where(function (Builder $query) {
+                $query->where('qc_status', PaOrder::QC_STATUS_PASSED)
+                    ->orWhereIn('current_status', [
+                        PaOrder::QC_STATUS_PASSED,
+                        PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
+                        PaOrder::BLUEPRINT_STATUS_BAST_VOID,
+                        PaOrder::BLUEPRINT_STATUS_PAID,
+                    ]);
+            })
+            ->count();
+        $bastIssued = $this->filteredPaOrders($filters)
+            ->whereHas('bastDocument', fn ($query) => $query->where('status', 'FINAL'))
+            ->count();
+        $paidCount = $this->filteredPaOrders($filters)
+            ->where(function (Builder $query) {
+                $query->where('payment_status', 'PAID')
+                    ->orWhere('current_status', PaOrder::BLUEPRINT_STATUS_PAID);
+            })
+            ->count();
+        $paymentTotal = PaymentItem::query()
+            ->whereHas('paOrder', fn ($query) => $this->applyDashboardFilters($query, $filters))
+            ->sum('amount');
+        $k3Compliant = $this->filteredPaOrders($filters)
+            ->whereHas('evidences', fn ($query) => $query->where('type', 'k3_awal'))
+            ->whereHas('evidences', fn ($query) => $query->where('type', 'k3_akhir'))
+            ->count();
+        $snRejected = $this->filteredPaOrders($filters)
+            ->where('qc_status', PaOrder::QC_STATUS_REJECTED)
+            ->whereHas('qcRejectReason', fn ($query) => $query->whereIn('code', ['sn_ont_tidak_terbaca', 'b_ont_tidak_sesuai']))
+            ->count();
 
-        $spreadsheet = new Spreadsheet();
-        $sheet = $spreadsheet->getActiveSheet();
-        $sheet->setTitle('Data PA');
-        $sheet->fromArray(
-            ['PA Number', 'Nama Pelanggan', 'Wilayah', 'Status', 'Petugas', 'Aging (hari)'],
-            null,
-            'A1'
-        );
-        $sheet->fromArray(
-            $rows->map(fn ($pa) => [
-                $pa->pa_number,
-                $pa->customer_name,
-                $pa->region?->kabupaten_kota,
-                $pa->current_status,
-                $pa->currentOfficer?->name,
-                $pa->aging,
-            ])->all(),
-            null,
-            'A2'
-        );
-        $sheet->getStyle('1:1')->getFont()->setBold(true);
-        $sheet->freezePane('A2');
-        foreach (range('A', $sheet->getHighestDataColumn()) as $column) {
-            $sheet->getColumnDimension($column)->setAutoSize(true);
-        }
+        $today = now()->toDateString();
+        $todayStatusCounts = $this->filteredPaOrders($filters)
+            ->whereDate('assigned_date', $today)
+            ->selectRaw('current_status, COUNT(*) as total')
+            ->groupBy('current_status')
+            ->pluck('total', 'current_status');
+        $todaySummary = [
+            'assigned' => Assignment::whereDate('assign_date', $today)
+                ->whereHas('paOrder', fn ($query) => $this->applyDashboardFilters($query, $filters))
+                ->count(),
+            'done' => $this->filteredPaOrders($filters)->whereDate('completed_at', $today)->whereIn('current_status', $doneStatuses)->count(),
+            'progress' => $todayStatusCounts[PaOrder::STATUS_ON_PROGRESS] ?? 0,
+            'kendala' => $todayStatusCounts[PaOrder::STATUS_KENDALA] ?? 0,
+        ];
 
-        return response()->streamDownload(function () use ($spreadsheet) {
-            (new Xlsx($spreadsheet))->save('php://output');
-            $spreadsheet->disconnectWorksheets();
-        }, 'laporan-pa-' . now()->format('Y-m-d') . '.xlsx', [
-            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        $kp = ! empty($filters['kantor_perwakilan_id'])
+            ? KantorPerwakilan::find($filters['kantor_perwakilan_id'])
+            : null;
+        $rows = [
+            ['Ringkasan Control Tower', now()->translatedFormat('l, d F Y')],
+            ['KP', $kp ? $kp->kode . ' · ' . $kp->nama : 'Semua KP'],
+            ['Tanggal PA dari', $filters['from_date'] ?? ''],
+            ['Tanggal PA sampai', $filters['to_date'] ?? ''],
+            [],
+            ['Indikator', 'Nilai'],
+            ['Total PA Deaktivasi', number_format($total)],
+            ['Selesai / Done', number_format($done) . ' (' . $percentage($done) . '%)'],
+            ['Diproses', number_format($onProgress) . ' (' . $percentage($onProgress) . '%)'],
+            ['Kendala', number_format($kendala) . ' (' . $percentage($kendala) . '%)'],
+            ['Over SLA', number_format($overSla)],
+            ['QC Pending', number_format($pendingQc)],
+            ['BAST final', number_format($bastIssued)],
+            ['Pembayaran tercatat', 'Rp ' . number_format((float) $paymentTotal, 0, ',', '.')],
+            ['K3 awal & akhir lengkap', $percentage($k3Compliant) . '%'],
+            ['Penolakan SN', number_format($snRejected)],
+            [],
+            ['Funnel operasional', 'Jumlah PA'],
+            ['Belum ditugaskan', number_format($statusCounts[PaOrder::STATUS_UNASSIGNED] ?? 0)],
+            ['Ditugaskan', number_format($statusCounts[PaOrder::STATUS_ASSIGNED] ?? 0)],
+            ['Dikerjakan', number_format($onProgress)],
+            ['QC pending', number_format($pendingQc)],
+            ['QC lolos / BAST', number_format($qcPassed)],
+            ['Lunas', number_format($paidCount)],
+            [],
+            ['Aktivitas hari ini', 'Jumlah'],
+            ['Assigned', number_format($todaySummary['assigned'])],
+            ['Done', number_format($todaySummary['done'])],
+            ['On Progress', number_format($todaySummary['progress'])],
+            ['Kendala', number_format($todaySummary['kendala'])],
+        ];
+
+        return response()->streamDownload(function () use ($rows) {
+            $handle = fopen('php://output', 'w');
+            fwrite($handle, "\xEF\xBB\xBF");
+            foreach ($rows as $row) {
+                fputcsv($handle, $row, ';');
+            }
+            fclose($handle);
+        }, 'ringkasan-control-tower-' . now()->format('Y-m-d') . '.csv', [
+            'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }
+
 }

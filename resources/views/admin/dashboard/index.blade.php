@@ -20,7 +20,7 @@
         </div>
 
         @can('exportReport')
-            <a href="{{ route('reports.export') }}" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">
+            <a href="{{ route('reports.export', array_filter($filters)) }}" class="inline-flex items-center gap-2 rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">
                 <x-dashboard-icon name="export" class="h-4 w-4" />
                 Ekspor Laporan (.csv)
             </a>
