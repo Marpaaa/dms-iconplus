@@ -158,7 +158,7 @@
 
         @can('reportKendala', $paOrder)
             <x-mobile.bottom-sheet title="Laporkan Kendala">
-                <form method="POST" action="{{ route('petugas.tasks.kendala', $paOrder) }}" enctype="multipart/form-data" class="space-y-3">
+                <form method="POST" action="{{ route('petugas.tasks.kendala', $paOrder) }}" enctype="multipart/form-data" class="space-y-3" data-loading-form>
                     @csrf
                     @if ($originLat !== null && $originLng !== null)
                         <input type="hidden" name="lat" value="{{ $originLat }}">
@@ -179,7 +179,7 @@
                         <textarea id="kendala-notes" name="notes" required rows="3" placeholder="Jelaskan kendala yang ditemui" class="mt-1">{{ old('notes') }}</textarea>
                     </label>
                     <x-mobile.file-upload id="foto-kendala" name="foto_kendala" label="Foto Kendala" accept="image/*" hint="Lampirkan foto jika diperlukan" />
-                    <x-mobile.btn-danger-soft type="submit" class="w-full">Simpan Kendala</x-mobile.btn-danger-soft>
+                    <x-mobile.btn-danger-soft type="submit" class="w-full" data-loading-button data-loading-text="Menyimpan kendala...">Simpan Kendala</x-mobile.btn-danger-soft>
                 </form>
             </x-mobile.bottom-sheet>
         @endcan
@@ -290,7 +290,7 @@
                             <script>
                                 const kwhStatus = document.getElementById('kwh-status-select');
                                 const kwhPhotoField = document.getElementById('kwh-photo-field');
-                                const kwhPhoto = kwhPhotoField.querySelector('input[type="file"]');
+                                const kwhPhoto = kwhPhotoField.querySelector('[data-file-input]');
                                 const updateKwhPhoto = () => {
                                     const isPresent = kwhStatus.value === 'ADA';
                                     kwhPhotoField.classList.toggle('hidden', !isPresent);
