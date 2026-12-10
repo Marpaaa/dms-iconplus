@@ -36,7 +36,7 @@
                     <thead class="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                         <tr>
                             <th class="px-4 py-3 font-semibold">Petugas</th>
-                            <th class="px-4 py-3 font-semibold">Wilayah</th>
+                            <th class="px-4 py-3 font-semibold">KP</th>
                             <th class="px-4 py-3 font-semibold">Email login</th>
                             <th class="px-4 py-3 font-semibold">Status akun</th>
                             <th class="px-4 py-3 font-semibold">Password baru</th>
@@ -56,7 +56,7 @@
                                         </form>
                                     @endif
                                 </td>
-                                <td class="px-4 py-4 text-slate-600">{{ $officer->region?->kabupaten_kota ?? '-' }}</td>
+                                <td class="px-4 py-4 text-slate-600">{{ $officer->kantorPerwakilan?->nama ?? '-' }}</td>
                                 @if ($officer->user)
                                     <td class="px-4 py-4">
                                         <label class="sr-only" for="email-{{ $officer->id }}">Email {{ $officer->name }}</label>

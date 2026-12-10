@@ -21,7 +21,7 @@ class AccountManagementController extends Controller
         $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $officers = Officer::query()
-            ->with(['region:id,kabupaten_kota', 'user:id,name,email,is_active,role_id'])
+            ->with(['kantorPerwakilan:id,nama', 'user:id,name,email,is_active,role_id'])
             ->when($search !== '', function ($query) use ($search) {
                 $query->where(function ($query) use ($search) {
                     $query->where('name', 'like', "%{$search}%")

@@ -44,8 +44,8 @@
                     <dd class="min-w-0 break-all text-right font-mono text-sm font-bold text-slate-800">{{ $officer?->employee_code ?? '-' }}</dd>
                 </div>
                 <div class="flex items-start justify-between gap-4 py-3">
-                    <dt class="shrink-0 text-sm text-slate-500">Wilayah</dt>
-                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $officer?->region?->kabupaten_kota ?? 'Belum ditentukan' }}</dd>
+                    <dt class="shrink-0 text-sm text-slate-500">KP</dt>
+                    <dd class="min-w-0 break-words text-right text-sm font-bold text-slate-800">{{ $officer?->kantorPerwakilan?->nama ?? 'Belum ditentukan' }}</dd>
                 </div>
             </dl>
         </x-mobile.card>

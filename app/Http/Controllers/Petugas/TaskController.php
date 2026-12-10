@@ -803,7 +803,7 @@ class TaskController extends Controller
     public function profile(Request $request)
     {
         $user = $request->user();
-        $officer = $user->officer()->with(['region', 'kantorPerwakilan'])->first();
+        $officer = $user->officer()->with(['kantorPerwakilan'])->first();
 
         return view('petugas.profile.index', compact('user', 'officer'));
     }
