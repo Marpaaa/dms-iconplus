@@ -179,21 +179,17 @@
                         </div>
                         @if ($task->current_status === 'REJECTED')
                             @php
-                                $failedQcChecks = collect($task->qc_checklist ?? [])
-                                    ->filter(fn ($passed) => ! $passed)
-                                    ->keys()
-                                    ->map(fn ($key) => \App\Models\PaOrder::blueprintQcChecklist()[$key] ?? $key)
-                                    ->values();
+                                $qcFailures = $task->qc_reject_details['failures'] ?? [];
+                                $failedCategories = $task->failedQcCategories();
                             @endphp
                             <div class="mt-3 rounded-2xl border border-rose-200 bg-rose-50 p-3.5 text-rose-900">
                                 <p class="text-[10px] font-extrabold uppercase tracking-[0.12em] text-rose-500">Revisi QC</p>
-                                <p class="mt-1 text-sm font-extrabold">{{ $task->qcRejectReason?->label ?? 'QC ditolak' }}</p>
-                                @if ($task->qc_note)
-                                    <p class="mt-1 break-words text-xs leading-5">{{ $task->qc_note }}</p>
-                                @endif
-                                @if ($failedQcChecks->isNotEmpty())
-                                    <p class="mt-2 text-xs leading-5"><span class="font-extrabold">Perbaiki:</span> {{ $failedQcChecks->implode(', ') }}</p>
-                                @endif
+                                <div class="mt-2 space-y-1.5">
+                                    @foreach ($failedCategories as $category)
+                                        @php $failure = $qcFailures[$category] ?? []; @endphp
+                                        <p class="text-xs leading-5"><span class="font-extrabold">{{ $category }}. {{ \App\Models\PaOrder::blueprintQcCategories()[$category]['label'] }}:</span> {{ $failure['reason'] ?? 'Perlu diperbaiki' }}@if (! empty($failure['note'])) — {{ $failure['note'] }}@endif</p>
+                                    @endforeach
+                                </div>
                             </div>
                         @endif
                         <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">

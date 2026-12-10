@@ -167,12 +167,9 @@ class BastController extends Controller
                 ]);
             }
 
+            // Wilayah master boleh kosong; BAST tetap dibuat dari KP dan
+            // wilayah manual pada PA.
             $region = $eligibleOrders->first()->region ?? $office->regions()->first();
-            if (! $region) {
-                throw ValidationException::withMessages([
-                    'kantor_perwakilan_id' => 'KP harus memiliki wilayah agar BAST dapat dibuat.',
-                ]);
-            }
 
             $year = now()->year;
             $sequence = $office->bastDocuments()->whereYear('tanggal', $year)->count() + 1;
@@ -192,7 +189,7 @@ class BastController extends Controller
 
             $document = BastDocument::create([
                 'nomor_bast' => $nomorBast,
-                'region_id' => $region->id,
+                'region_id' => $region?->id,
                 'kantor_perwakilan_id' => $office->id,
                 'created_by' => auth()->id(),
                 'tanggal' => now()->toDateString(),
@@ -211,7 +208,7 @@ class BastController extends Controller
                     'bast_document_id' => $document->id,
                     'pa_id' => $paOrder->id,
                     'serial_number' => $paOrder->serial_number_ont,
-                    'location' => $paOrder->region?->kabupaten_kota ?? $office->nama,
+                    'location' => $paOrder->region?->kabupaten_kota ?? $paOrder->kabupaten_display ?? $office->nama,
                 ]);
 
                 $paOrder->update([

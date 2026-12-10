@@ -421,10 +421,18 @@ class TaskController extends Controller
         ]);
         $stepNumber = (int) $validatedStep['step_number'];
         $savedStep = $this->savedCloseIcrmStep($paOrder);
+        $isQcRevision = $paOrder->isQcRevision();
+        $revisionSteps = $paOrder->qcRevisionSteps();
+        $revisedSteps = $paOrder->revisedQcSteps();
+        $expectedStep = $isQcRevision
+            ? collect($revisionSteps)->first(fn ($step) => ! in_array($step, $revisedSteps, true))
+            : $savedStep + 1;
 
-        if ($stepNumber !== $savedStep + 1) {
+        if ($expectedStep === null || $stepNumber !== $expectedStep) {
             return back()->withErrors([
-                'step_number' => 'Selesaikan checklist secara berurutan sebelum melanjutkan.',
+                'step_number' => $isQcRevision
+                    ? 'Hanya bagian yang ditolak QC yang dapat direvisi, secara berurutan.'
+                    : 'Selesaikan checklist secara berurutan sebelum melanjutkan.',
             ])->withInput();
         }
 
@@ -438,7 +446,6 @@ class TaskController extends Controller
         $rules = match ($stepNumber) {
             1 => ['foto_k3_awal' => $image],
             2 => [
-                'foto_ont_depan' => $image,
                 'foto_ont_belakang_sn' => $image,
                 'serial_number_ont' => ['required', 'string', 'max:120'],
             ],
@@ -486,6 +493,31 @@ class TaskController extends Controller
             $attributes['id_pln_confirmed'] = true;
             $attributes['kwh_status'] = $data['kwh_status'];
             $attributes['kwh_note'] = trim($data['kwh_note']);
+        }
+
+        $isFinalRevisionStep = false;
+        if ($isQcRevision) {
+            $revisedSteps[] = $stepNumber;
+            $revisedSteps = array_values(array_unique($revisedSteps));
+            $isFinalRevisionStep = collect($revisionSteps)
+                ->every(fn ($step) => in_array($step, $revisedSteps, true));
+
+            if ($isFinalRevisionStep) {
+                $attributes['current_status'] = PaOrder::BLUEPRINT_STATUS_PENDING_QC;
+                $attributes['completed_at'] = now();
+                $attributes['qc_status'] = PaOrder::QC_STATUS_PENDING;
+                $attributes['qc_reject_reason_id'] = null;
+                $attributes['qc_note'] = null;
+                $attributes['qc_checklist'] = null;
+                $attributes['qc_reject_details'] = null;
+                $attributes['close_icrm_step'] = 'STEP_6';
+            } else {
+                $details = is_array($paOrder->qc_reject_details) ? $paOrder->qc_reject_details : [];
+                $details['failed_categories'] = $paOrder->failedQcCategories();
+                $details['revised_steps'] = $revisedSteps;
+                $attributes['qc_reject_details'] = $details;
+                $attributes['current_status'] = PaOrder::STATUS_ON_PROGRESS;
+            }
         } elseif ($stepNumber === 6) {
             $attributes['current_status'] = PaOrder::BLUEPRINT_STATUS_PENDING_QC;
             $attributes['completed_at'] = now();
@@ -493,17 +525,18 @@ class TaskController extends Controller
             $attributes['qc_reject_reason_id'] = null;
             $attributes['qc_note'] = null;
             $attributes['qc_checklist'] = null;
+            $attributes['qc_reject_details'] = null;
         }
 
         $fromStatus = $paOrder->current_status;
         $paOrder->update($attributes);
 
-        if ($stepNumber === 6) {
+        if ((! $isQcRevision && $stepNumber === 6) || $isFinalRevisionStep) {
             $paOrder->statusLogs()->create([
                 'from_status' => $fromStatus,
                 'to_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
                 'changed_by' => $request->user()->id,
-                'note' => 'Checklist Close PA lengkap; dokumen BA Pengambilan telah diunggah dan menunggu QC.',
+                'note' => $isQcRevision ? 'Revisi bagian yang ditolak QC selesai dan menunggu QC ulang.' : 'Checklist Close PA lengkap; dokumen BA Pengambilan telah diunggah dan menunggu QC.',
                 'changed_at' => now(),
             ]);
         }
@@ -515,8 +548,8 @@ class TaskController extends Controller
             "Langkah {$stepNumber} Close PA tersimpan untuk PA {$paOrder->pa_number}."
         );
 
-        if ($stepNumber === 6) {
-            return $this->redirectToTaskList($request, $paOrder, "PA {$paOrder->pa_number} selesai dan masuk antrean QC.");
+        if ((! $isQcRevision && $stepNumber === 6) || $isFinalRevisionStep) {
+            return $this->redirectToTaskList($request, $paOrder, $isQcRevision ? "Revisi PA {$paOrder->pa_number} selesai dan masuk antrean QC." : "PA {$paOrder->pa_number} selesai dan masuk antrean QC.");
         }
 
         return redirect($this->routeWithLocationQuery($request, 'petugas.tasks.show', $paOrder))
@@ -526,7 +559,10 @@ class TaskController extends Controller
     public function complete(CompletePaRequest $request, PaOrder $paOrder)
     {
         $this->authorize('complete', $paOrder);
-        if ($this->savedCloseIcrmStep($paOrder) !== 5) {
+        $expectedStep = $paOrder->isQcRevision()
+            ? collect($paOrder->qcRevisionSteps())->first(fn ($step) => ! in_array($step, $paOrder->revisedQcSteps(), true))
+            : $this->savedCloseIcrmStep($paOrder) + 1;
+        if ($expectedStep !== 6) {
             return back()->withErrors([
                 'close_icrm_step' => 'Selesaikan langkah 1 sampai 5 melalui wizard sebelum mengunggah BA Pengambilan.',
             ]);
@@ -590,7 +626,6 @@ class TaskController extends Controller
         return match ($stepNumber) {
             1 => ['foto_k3_awal' => 'k3_awal'],
             2 => [
-                'foto_ont_depan' => 'ont_depan',
                 'foto_ont_belakang_sn' => 'ont_belakang_sn',
             ],
             3 => ['foto_fat_terdekat' => 'fat_terdekat'],
@@ -703,10 +738,10 @@ class TaskController extends Controller
         $kendalaTasks = $tasks->filter(fn (PaOrder $task) => $task->current_status === PaOrder::STATUS_KENDALA)->count();
         $documentCompliance = $tasks->isEmpty() ? 0 : (int) round(
             $tasks->filter(function (PaOrder $task) {
-                $requiredEvidence = ['k3_awal', 'ont_depan', 'ont_belakang_sn', 'k3_akhir', 'ba_pengambilan_perangkat'];
+                $requiredEvidence = ['k3_awal', 'ont_belakang_sn', 'k3_akhir', 'ba_pengambilan_perangkat'];
                 $types = $task->evidences->pluck('type')->all();
 
-                return count(array_intersect($requiredEvidence, $types)) >= 4;
+                return count(array_intersect($requiredEvidence, $types)) >= 3;
             })->count() / $tasks->count() * 100
         );
         $k3Compliance = $tasks->isEmpty() ? 0 : (int) round(

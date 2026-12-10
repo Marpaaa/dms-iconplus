@@ -47,7 +47,7 @@ class PaOrder extends Model
         'completed_at', 'kendala_reason_id', 'notes', 'qc_status',
         'qc_reject_reason_id', 'qc_note', 'bast_document_id', 'payment_status',
         'serial_number_ont', 'sn_ont_readable', 'kabel_panjang_meter', 'kwh_status', 'kwh_note', 'close_icrm_step',
-        'kondisi_ont', 'adaptor', 'qc_checklist',
+        'kondisi_ont', 'adaptor', 'qc_checklist', 'qc_reject_details',
     ];
 
     protected $casts = [
@@ -56,6 +56,7 @@ class PaOrder extends Model
         'started_at' => 'datetime',
         'completed_at' => 'datetime',
         'qc_checklist' => 'array',
+        'qc_reject_details' => 'array',
         'sn_ont_readable' => 'boolean',
         'id_pln_confirmed' => 'boolean',
         'kabel_panjang_meter' => 'decimal:2',
@@ -158,32 +159,56 @@ class PaOrder extends Model
         return [
             'A' => [
                 'label' => 'K3 awal',
-                'checks' => ['k3_awal' => 'APD lengkap sebelum pekerjaan'],
+                'step' => 1,
+                'checks' => ['k3_awal' => 'K3 awal'],
+                'reasons' => [
+                    'a_apd_tidak_lengkap' => 'APD tidak lengkap',
+                    'a_foto_k3_harus_lengkap' => 'Foto K3 harus lengkap Helm hingga sepatu',
+                ],
             ],
             'B' => [
-                'label' => 'ONT dan serial number',
-                'checks' => [
-                    'ont_depan' => 'Foto ONT tampak depan',
-                    'sn_ont' => 'SN ONT terbaca',
+                'label' => 'ONT',
+                'step' => 2,
+                'checks' => ['ont' => 'ONT'],
+                'reasons' => [
+                    'b_ont_tidak_sesuai' => 'ONT tidak sesuai',
+                    'b_tidak_ada_foto_ont' => 'Tidak ada foto ONT',
                 ],
             ],
             'C' => [
                 'label' => 'Kabel dan jaringan',
-                'checks' => [
-                    'kabel' => 'Panjang kabel dan foto kabel/jaringan sesuai',
+                'step' => 3,
+                'checks' => ['kabel' => 'Kabel dan jaringan'],
+                'reasons' => [
+                    'c_panjang_tidak_sesuai' => 'Panjang tidak sesuai',
+                    'c_tidak_ada_foto_fat' => 'Tidak ada foto FAT',
                 ],
             ],
             'D' => [
-                'label' => 'ID PLN dan KWH',
-                'checks' => ['id_pln_kwh' => 'ID PLN terkonfirmasi dan status/catatan KWH sesuai'],
+                'label' => 'KWH',
+                'step' => 4,
+                'checks' => ['kwh' => 'KWH'],
+                'reasons' => [
+                    'd_tidak_ada_foto_kwh' => 'Tidak ada foto KWH',
+                ],
             ],
             'E' => [
                 'label' => 'K3 akhir',
-                'checks' => ['k3_akhir' => 'APD lengkap setelah pekerjaan'],
+                'step' => 5,
+                'checks' => ['k3_akhir' => 'K3 akhir'],
+                'reasons' => [
+                    'e_apd_tidak_lengkap' => 'APD tidak lengkap',
+                    'e_foto_k3_harus_lengkap' => 'Foto K3 harus lengkap Helm hingga sepatu',
+                ],
             ],
             'F' => [
                 'label' => 'BA Pengambilan',
-                'checks' => ['ba_pengambilan' => 'BA ditandatangani pelanggan'],
+                'step' => 6,
+                'checks' => ['ba_pengambilan' => 'BA Pengambilan'],
+                'reasons' => [
+                    'f_tidak_ada_ba_pengambilan' => 'Tidak ada BA pengambilan perangkat',
+                    'f_ba_tidak_sesuai' => 'BA tidak sesuai',
+                ],
             ],
         ];
     }
@@ -192,7 +217,7 @@ class PaOrder extends Model
     {
         $checklist = [];
 
-        foreach (self::blueprintQcCategories() as $category => $details) {
+        foreach (self::blueprintQcCategories() as $details) {
             foreach ($details['checks'] as $key => $label) {
                 $checklist[$key] = $label;
             }
@@ -213,7 +238,64 @@ class PaOrder extends Model
             $defaults[$key] = filter_var($input[$key] ?? false, FILTER_VALIDATE_BOOLEAN);
         }
 
+        // Checklist lama punya item ONT depan/SN dan ID PLN/KWH terpisah.
+        if (! array_key_exists('ont', $input) && (array_key_exists('ont_depan', $input) || array_key_exists('sn_ont', $input))) {
+            $defaults['ont'] = filter_var($input['ont_depan'] ?? true, FILTER_VALIDATE_BOOLEAN)
+                && filter_var($input['sn_ont'] ?? true, FILTER_VALIDATE_BOOLEAN);
+        }
+        if (! array_key_exists('kwh', $input) && array_key_exists('id_pln_kwh', $input)) {
+            $defaults['kwh'] = filter_var($input['id_pln_kwh'], FILTER_VALIDATE_BOOLEAN);
+        }
+
         return $defaults;
+    }
+
+    /** @return array<int, string> */
+    public function failedQcCategories(): array
+    {
+        $details = is_array($this->qc_reject_details) ? $this->qc_reject_details : [];
+        $failed = array_values(array_intersect(
+            array_keys(self::blueprintQcCategories()),
+            array_map('strval', $details['failed_categories'] ?? [])
+        ));
+
+        if ($failed !== []) {
+            return $failed;
+        }
+
+        $checklist = self::normalizeQcChecklist(is_array($this->qc_checklist) ? $this->qc_checklist : null);
+        foreach (self::blueprintQcCategories() as $category => $categoryDetails) {
+            foreach (array_keys($categoryDetails['checks']) as $key) {
+                if (! ($checklist[$key] ?? false)) {
+                    $failed[] = $category;
+                }
+            }
+        }
+
+        return array_values(array_unique($failed));
+    }
+
+    /** @return array<int, int> */
+    public function qcRevisionSteps(): array
+    {
+        return collect($this->failedQcCategories())
+            ->map(fn ($category) => self::blueprintQcCategories()[$category]['step'])
+            ->values()
+            ->all();
+    }
+
+    /** @return array<int, int> */
+    public function revisedQcSteps(): array
+    {
+        $details = is_array($this->qc_reject_details) ? $this->qc_reject_details : [];
+
+        return array_values(array_map('intval', $details['revised_steps'] ?? []));
+    }
+
+    public function isQcRevision(): bool
+    {
+        return $this->qc_status === self::QC_STATUS_REJECTED
+            && $this->failedQcCategories() !== [];
     }
 
     public function qcChecklistPassed(): bool
@@ -240,7 +322,6 @@ class PaOrder extends Model
     {
         return [
             'k3_awal' => 'Foto K3 awal',
-            'ont_depan' => 'Foto ONT tampak depan',
             'ont_belakang_sn' => 'Foto ONT belakang (SN)',
             'fat_terdekat' => 'Foto kabel/jaringan',
             'k3_akhir' => 'Foto K3 akhir',

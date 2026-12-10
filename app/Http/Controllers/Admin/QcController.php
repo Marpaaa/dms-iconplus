@@ -20,26 +20,6 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class QcController extends Controller
 {
-    protected function qcFailureReasons(array $failedChecks, bool $snOntReadable = false): array
-    {
-        $reasons = [];
-
-        if ($snOntReadable) {
-            $reasons[] = 'SN ONT tidak terbaca';
-        }
-
-        foreach ($failedChecks as $key) {
-            if ($key === 'sn_ont') {
-                $reasons[] = 'SN ONT tidak terbaca';
-                continue;
-            }
-
-            $reasons[] = PaOrder::blueprintQcChecklist()[$key] ?? $key;
-        }
-
-        return array_values(array_unique($reasons));
-    }
-
     public function index(Request $request)
     {
         $search = trim((string) $request->query('q', ''));
@@ -325,7 +305,7 @@ class QcController extends Controller
     public function show(PaOrder $paOrder)
     {
         $paOrder->load(['region', 'currentOfficer.user', 'evidences', 'qcRejectReason']);
-        $reasons = QcRejectReason::orderBy('label')->get();
+        $reasons = QcRejectReason::active()->orderBy('category')->orderBy('label')->get()->groupBy('category');
 
         return view('admin.qc.show', compact('paOrder', 'reasons'));
     }
@@ -362,112 +342,141 @@ class QcController extends Controller
     {
         $validated = $request->validate([
             'decision' => 'required|in:approve,reject',
-            'qc_note' => 'nullable|string|max:1000',
-            'reason_id' => 'nullable|exists:qc_reject_reasons,id',
             'qc_checks' => ['nullable', 'array'],
             'qc_checks.*' => ['nullable', 'boolean'],
+            'qc_failures' => ['nullable', 'array'],
+            'qc_failures.*.reason_id' => ['nullable', 'integer', 'exists:qc_reject_reasons,id'],
+            'qc_failures.*.note' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $qcChecklist = array_key_exists('qc_checks', $validated)
-            ? PaOrder::normalizeQcChecklist($validated['qc_checks'] ?? [])
-            : array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true);
-        $failedChecks = collect($qcChecklist)->filter(fn ($passed) => ! $passed)->keys()->all();
-        $snOntUnreadable = $paOrder->sn_ont_readable === false || (($validated['qc_checks'] ?? [])['sn_ont'] ?? null) === false || (($validated['qc_checks'] ?? [])['sn_ont'] ?? null) === '0';
-
-        if ($validated['decision'] === 'approve' && ! array_key_exists('qc_checks', $validated)) {
+        if (! array_key_exists('qc_checks', $validated)) {
             return back()->withErrors([
-                'qc_checks' => 'Checklist QC wajib dikirim sebelum approval.',
-            ]);
+                'qc_checks' => 'Checklist QC wajib dikirim sebelum keputusan QC.',
+            ])->withInput();
         }
 
+        $qcChecklist = PaOrder::normalizeQcChecklist($validated['qc_checks'] ?? []);
+        $failedCategories = [];
+        foreach (PaOrder::blueprintQcCategories() as $category => $details) {
+            foreach (array_keys($details['checks']) as $key) {
+                if (! ($qcChecklist[$key] ?? false)) {
+                    $failedCategories[] = $category;
+                }
+            }
+        }
+        $failedCategories = array_values(array_unique($failedCategories));
+        $previousStatus = $paOrder->current_status;
+
         if ($validated['decision'] === 'approve') {
-            if ($failedChecks !== []) {
-                $failedLabels = collect($failedChecks)
-                    ->map(fn ($key) => PaOrder::blueprintQcChecklist()[$key] ?? $key)
+            if ($failedCategories !== []) {
+                $failedLabels = collect($failedCategories)
+                    ->map(fn ($category) => $category . '. ' . PaOrder::blueprintQcCategories()[$category]['label'])
                     ->all();
 
                 return back()->withErrors([
                     'qc_checks' => 'Checklist berikut belum lolos: ' . implode(', ', $failedLabels) . '. Semua kategori harus lolos sebelum Approve.',
-                ]);
+                ])->withInput();
             }
 
             $missingEvidence = $paOrder->missingRequiredEvidence();
-
             if ($missingEvidence !== []) {
                 return back()->withErrors([
                     'evidences' => 'Foto wajib berikut belum ada: ' . implode(', ', $missingEvidence) . '. Approve tidak bisa dilanjutkan sebelum foto diunggah.',
-                ]);
+                ])->withInput();
             }
-        }
-
-        if ($validated['decision'] === 'reject' && blank($validated['reason_id'] ?? null)) {
-            return back()->withErrors([
-                'reason_id' => 'Alasan penolakan wajib diisi saat QC ditolak.',
-            ]);
-        }
-
-        $previousStatus = $paOrder->current_status;
-        $shouldReject = $validated['decision'] === 'reject';
-        $newQcStatus = $shouldReject ? PaOrder::QC_STATUS_REJECTED : PaOrder::QC_STATUS_PASSED;
-        $nextStatus = $newQcStatus;
-
-        if ($shouldReject) {
-            $rejectReasons = $this->qcFailureReasons(
-                $failedChecks,
-                $snOntUnreadable
-            );
-
-            $rejectMessage = $rejectReasons !== []
-                ? 'Catatan pemeriksaan QC: ' . implode(', ', $rejectReasons)
-                : 'QC ditolak oleh admin.';
 
             $paOrder->update([
-                'qc_status' => PaOrder::QC_STATUS_REJECTED,
-                'qc_note' => filled($validated['qc_note'] ?? null) ? trim((string) $validated['qc_note']) : $rejectMessage,
-                'qc_reject_reason_id' => $validated['reason_id'] ?? null,
-                'current_status' => PaOrder::QC_STATUS_REJECTED,
+                'qc_status' => PaOrder::QC_STATUS_PASSED,
+                'qc_note' => null,
+                'qc_reject_reason_id' => null,
+                'qc_reject_details' => null,
+                'current_status' => PaOrder::QC_STATUS_PASSED,
                 'qc_checklist' => $qcChecklist,
-                'close_icrm_step' => null,
-                'started_at' => null,
-                'completed_at' => null,
             ]);
 
             $paOrder->statusLogs()->create([
                 'from_status' => $previousStatus,
-                'to_status' => PaOrder::QC_STATUS_REJECTED,
+                'to_status' => PaOrder::QC_STATUS_PASSED,
                 'changed_by' => auth()->id(),
-                'note' => $rejectMessage,
+                'note' => 'QC review',
                 'changed_at' => now(),
             ]);
 
-            return Redirect::route('admin.qc.show', $paOrder)->with('error', 'PA ditolak QC. ' . $rejectMessage);
+            \App\Services\AuditLogger::log(
+                'qc_reviewed',
+                'PaOrder',
+                $paOrder->id,
+                "QC approve untuk PA {$paOrder->pa_number}"
+            );
+
+            return Redirect::route('admin.qc.show', $paOrder)->with('success', 'PA telah lolos QC.');
         }
 
+        if ($failedCategories === []) {
+            return back()->withErrors([
+                'qc_checks' => 'Pilih minimal satu bagian Checklist QC yang tidak sesuai sebelum Reject.',
+            ])->withInput();
+        }
+
+        $failures = [];
+        $errors = [];
+        foreach ($failedCategories as $category) {
+            $reasonId = $validated['qc_failures'][$category]['reason_id'] ?? null;
+            $reason = $reasonId
+                ? QcRejectReason::active()->where('category', $category)->find($reasonId)
+                : null;
+
+            if (! $reason) {
+                $errors["qc_failures.{$category}.reason_id"] = "Pilih alasan untuk bagian {$category}. " . PaOrder::blueprintQcCategories()[$category]['label'] . '.';
+                continue;
+            }
+
+            $failures[$category] = [
+                'reason_id' => $reason->id,
+                'reason_code' => $reason->code,
+                'reason' => $reason->label,
+                'note' => filled($validated['qc_failures'][$category]['note'] ?? null)
+                    ? trim((string) $validated['qc_failures'][$category]['note'])
+                    : null,
+            ];
+        }
+
+        if ($errors !== []) {
+            return back()->withErrors($errors)->withInput();
+        }
+
+        $rejectMessage = collect($failures)
+            ->map(function ($failure, $category) {
+                $message = $category . '. ' . PaOrder::blueprintQcCategories()[$category]['label'] . ': ' . $failure['reason'];
+
+                return filled($failure['note']) ? $message . ' (' . $failure['note'] . ')' : $message;
+            })
+            ->implode('; ');
+
         $paOrder->update([
-            'qc_status' => $newQcStatus,
-            'qc_note' => $validated['qc_note'] ?? null,
-            'qc_reject_reason_id' => $validated['reason_id'] ?? null,
-            'current_status' => $nextStatus,
+            'qc_status' => PaOrder::QC_STATUS_REJECTED,
+            'qc_note' => $rejectMessage,
+            'qc_reject_reason_id' => collect($failures)->first()['reason_id'] ?? null,
+            'qc_reject_details' => [
+                'failed_categories' => $failedCategories,
+                'failures' => $failures,
+                'revised_steps' => [],
+            ],
+            'current_status' => PaOrder::QC_STATUS_REJECTED,
             'qc_checklist' => $qcChecklist,
+            'close_icrm_step' => null,
+            'started_at' => null,
+            'completed_at' => null,
         ]);
 
         $paOrder->statusLogs()->create([
             'from_status' => $previousStatus,
-            'to_status' => $nextStatus,
+            'to_status' => PaOrder::QC_STATUS_REJECTED,
             'changed_by' => auth()->id(),
-            'note' => $validated['qc_note'] ?? 'QC review',
+            'note' => $rejectMessage,
             'changed_at' => now(),
         ]);
 
-        \App\Services\AuditLogger::log(
-            'qc_reviewed',
-            'PaOrder',
-            $paOrder->id,
-            "QC {$validated['decision']} untuk PA {$paOrder->pa_number}: " . ($validated['qc_note'] ?? 'tanpa catatan')
-        );
-
-        return Redirect::route('admin.qc.show', $paOrder)->with('success', $validated['decision'] === 'approve'
-            ? 'PA telah lolos QC.'
-            : 'PA ditolak QC dan perlu revisi.');
+        return Redirect::route('admin.qc.show', $paOrder)->with('error', 'PA ditolak QC. ' . $rejectMessage);
     }
 }

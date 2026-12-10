@@ -189,7 +189,7 @@ class MissingUiRoutesTest extends TestCase
             Evidence::create(['pa_id' => $pending->id, 'type' => $type, 'file_path' => "evidence/{$type}.jpg"]);
         }
 
-        $snReason = QcRejectReason::create(['code' => 'sn_ont_tidak_terbaca', 'label' => 'SN buram']);
+        $snReason = QcRejectReason::where('code', 'b_ont_tidak_sesuai')->firstOrFail();
         PaOrder::factory()->create([
             'pa_number' => 'PA-DASH-SN',
             'region_id' => $region->id,
@@ -318,7 +318,7 @@ class MissingUiRoutesTest extends TestCase
         $firstApdReject = $makeReviewedPa('PA-QC-OFFICER-APD-1', $bandungOfficer, $failedApdChecks, PaOrder::QC_STATUS_REJECTED);
         $secondApdReject = $makeReviewedPa('PA-QC-OFFICER-APD-2', $bandungOfficer, $failedApdChecks, PaOrder::QC_STATUS_REJECTED);
         $failedSnChecks = $passedChecks;
-        $failedSnChecks['sn_ont'] = false;
+        $failedSnChecks['ont'] = false;
         $snReject = $makeReviewedPa('PA-QC-OFFICER-SN', $bandungOfficer, $failedSnChecks, PaOrder::QC_STATUS_REJECTED);
         $makeReviewedPa('PA-QC-OFFICER-OLD', $bandungOfficer, $passedChecks, PaOrder::QC_STATUS_PASSED, now()->subDays(20)->toDateString());
         $makeReviewedPa('PA-QC-OTHER-KP', $cirebonOfficer, $failedApdChecks, PaOrder::QC_STATUS_REJECTED);

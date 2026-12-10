@@ -144,46 +144,56 @@
                 </div>
                 <div class="space-y-4">
                     @foreach(App\Models\PaOrder::blueprintQcCategories() as $key => $category)
-                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-                            <p class="mb-2 flex items-center gap-2 text-sm font-bold text-slate-800">
-                                <span class="flex h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white">{{ $key }}</span>
-                                {{ $key }}. {{ $category['label'] }}
-                            </p>
-                            <div class="grid gap-2 sm:grid-cols-2">
-                                @foreach($category['checks'] as $checkKey => $label)
-                                    <label class="flex items-start gap-2 rounded-xl bg-white px-3 py-2 text-xs text-slate-700 ring-1 ring-slate-100">
-                                        <input type="checkbox" name="qc_checks[{{ $checkKey }}]" value="1" class="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500" checked>
-                                        <span>{{ $label }}</span>
-                                    </label>
-                                @endforeach
+                        @php
+                            $checkKey = array_key_first($category['checks']);
+                            $isChecked = old("qc_checks.{$checkKey}", true);
+                            $isChecked = filter_var($isChecked, FILTER_VALIDATE_BOOLEAN);
+                        @endphp
+                        <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4" data-qc-category="{{ $key }}">
+                            <label class="flex items-start gap-3 text-sm font-bold text-slate-800">
+                                <input type="checkbox" name="qc_checks[{{ $checkKey }}]" value="1" class="mt-0.5 h-5 w-5 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500" data-qc-check @checked($isChecked)>
+                                <span class="flex items-center gap-2">
+                                    <span class="flex h-6 w-6 items-center justify-center rounded-full bg-sky-600 text-[11px] font-bold text-white">{{ $key }}</span>
+                                    {{ $key }}. {{ $category['label'] }}
+                                </span>
+                            </label>
+                            <div class="mt-3 grid gap-3 {{ $isChecked ? 'hidden' : '' }}" data-qc-failure>
+                                <label class="block text-xs font-semibold text-slate-600">
+                                    Alasan bagian {{ $key }}
+                                    <select name="qc_failures[{{ $key }}][reason_id]" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700">
+                                        <option value="">-- Pilih alasan --</option>
+                                        @foreach($reasons->get($key, collect()) as $reason)
+                                            <option value="{{ $reason->id }}" @selected((string) old("qc_failures.{$key}.reason_id") === (string) $reason->id)>{{ $reason->label }}</option>
+                                        @endforeach
+                                    </select>
+                                </label>
+                                <label class="block text-xs font-semibold text-slate-600">
+                                    Catatan bagian {{ $key }}
+                                    <textarea name="qc_failures[{{ $key }}][note]" rows="2" maxlength="1000" class="mt-1 w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700" placeholder="Catatan untuk petugas...">{{ old("qc_failures.{$key}.note") }}</textarea>
+                                </label>
                             </div>
                         </div>
                     @endforeach
                 </div>
+                <script>
+                    document.querySelectorAll('[data-qc-category]').forEach((category) => {
+                        const check = category.querySelector('[data-qc-check]');
+                        const failure = category.querySelector('[data-qc-failure]');
+                        const update = () => failure.classList.toggle('hidden', check.checked);
+                        check.addEventListener('change', update);
+                        update();
+                    });
+                </script>
             </section>
         </div>
 
         {{-- Form keputusan --}}
         <section class="page-panel mt-5 p-5">
             <h3 class="text-lg font-bold text-slate-900">Keputusan QC</h3>
-            <div class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-3">
-                <div class="lg:col-span-2">
-                    <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Catatan QC</label>
-                    <textarea name="qc_note" rows="3" class="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 focus:border-sky-400 focus:outline-none" placeholder="Catatan QC untuk PA ini...">{{ old('qc_note', $paOrder->qc_note) }}</textarea>
-                </div>
-                <div>
-                    <label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Alasan penolakan</label>
-                    <select name="reason_id" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
-                        <option value="">-- Pilih alasan (wajib kalau Reject) --</option>
-                        @foreach($reasons as $reason)
-                            <option value="{{ $reason->id }}">{{ $reason->label }}</option>
-                        @endforeach
-                    </select>
-                    <div class="mt-3 flex gap-2">
-                        <button type="submit" name="decision" value="approve" class="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 hover:bg-emerald-500" onclick="return confirm('Approve QC untuk PA ini?')">✓ Approve</button>
-                        <button type="submit" name="decision" value="reject" class="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-600/20 hover:bg-red-500" onclick="return confirm('Reject QC untuk PA ini?')">✕ Reject</button>
-                    </div>
-                </div>
+            <p class="mt-1 text-xs text-slate-400">Approve jika semua bagian A–F dicentang. Reject jika ada bagian yang tidak dicentang, lalu pilih alasan dan isi catatan pada bagian tersebut.</p>
+            <div class="mt-4 flex gap-2">
+                <button type="submit" name="decision" value="approve" class="flex-1 rounded-xl bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-emerald-600/20 hover:bg-emerald-500" onclick="return confirm('Approve QC untuk PA ini?')">✓ Approve</button>
+                <button type="submit" name="decision" value="reject" class="flex-1 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-red-600/20 hover:bg-red-500" onclick="return confirm('Reject QC untuk PA ini?')">✕ Reject</button>
             </div>
         </section>
     </form>

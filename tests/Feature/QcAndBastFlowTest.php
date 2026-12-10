@@ -115,7 +115,7 @@ class QcAndBastFlowTest extends TestCase
             'kwh_status' => 'TIDAK_DITEMUKAN',
             'kwh_note' => 'Tidak ditemukan saat pemeriksaan.',
         ]);
-        foreach (['k3_awal', 'ont_depan', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
+        foreach (['k3_awal', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
             Evidence::create([
                 'pa_id' => $paOrder->id,
                 'type' => $type,
@@ -372,7 +372,7 @@ class QcAndBastFlowTest extends TestCase
             'kecamatan' => 'Coblong',
             'kelurahan' => 'Dago',
         ]);
-        $evidenceTypes = ['k3_awal', 'ont_depan', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'];
+        $evidenceTypes = ['k3_awal', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'];
         $paOrders = collect();
 
         foreach (['PA-QC-ONE-001', 'PA-QC-ONE-002', 'PA-QC-ONE-003'] as $paNumber) {
@@ -722,11 +722,11 @@ class QcAndBastFlowTest extends TestCase
         ]);
 
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=');
-        Storage::disk('public')->put('evidence/PA-EXPORT-QC-001/ont_depan.png', $png);
+        Storage::disk('public')->put('evidence/PA-EXPORT-QC-001/ont_belakang_sn.png', $png);
         Evidence::create([
             'pa_id' => $paOrder->id,
-            'type' => 'ont_depan',
-            'file_path' => 'evidence/PA-EXPORT-QC-001/ont_depan.png',
+            'type' => 'ont_belakang_sn',
+            'file_path' => 'evidence/PA-EXPORT-QC-001/ont_belakang_sn.png',
             'uploaded_by' => $admin->id,
         ]);
 

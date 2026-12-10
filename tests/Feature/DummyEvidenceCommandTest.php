@@ -27,7 +27,6 @@ class DummyEvidenceCommandTest extends TestCase
 
         $this->assertEqualsCanonicalizing([
             'k3_awal',
-            'ont_depan',
             'ont_belakang_sn',
             'fat_terdekat',
             'kwh_meter',

@@ -212,7 +212,7 @@ class DashboardController extends Controller
             ->count();
         $snRejected = $this->filteredPaOrders($filters)
             ->where('qc_status', PaOrder::QC_STATUS_REJECTED)
-            ->whereHas('qcRejectReason', fn ($query) => $query->where('code', 'sn_ont_tidak_terbaca'))
+            ->whereHas('qcRejectReason', fn ($query) => $query->whereIn('code', ['sn_ont_tidak_terbaca', 'b_ont_tidak_sesuai']))
             ->count();
         $bastIssued = $this->filteredPaOrders($filters)
             ->whereHas('bastDocument', fn ($query) => $query->where('status', 'FINAL'))

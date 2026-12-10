@@ -16,6 +16,7 @@ class QcRejectReasonController extends Controller
         $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $reasons = QcRejectReason::query()
+            ->orderBy('category')
             ->orderByDesc('is_active')
             ->orderBy('label')
             ->paginate($perPage)
@@ -30,6 +31,7 @@ class QcRejectReasonController extends Controller
         $request->merge(['code' => Str::lower(trim((string) $request->input('code')))]);
 
         $data = $request->validate([
+            'category' => ['required', 'string', 'in:A,B,C,D,E,F'],
             'code' => ['required', 'string', 'alpha_dash', 'max:80', 'unique:qc_reject_reasons,code'],
             'label' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],
@@ -46,6 +48,7 @@ class QcRejectReasonController extends Controller
         $request->merge(['code' => Str::lower(trim((string) $request->input('code')))]);
 
         $data = $request->validate([
+            'category' => ['required', 'string', 'in:A,B,C,D,E,F'],
             'code' => ['required', 'string', 'alpha_dash', 'max:80', 'unique:qc_reject_reasons,code,' . $qcRejectReason->id],
             'label' => ['required', 'string', 'max:150'],
             'description' => ['nullable', 'string', 'max:1000'],

@@ -20,18 +20,18 @@ class BlueprintQcChecklistTest extends TestCase
         $checklist = PaOrder::blueprintQcChecklist();
 
         $this->assertSame(['A', 'B', 'C', 'D', 'E', 'F'], array_keys(PaOrder::blueprintQcCategories()));
-        $this->assertArrayHasKey('sn_ont', $checklist);
-        $this->assertSame('SN ONT terbaca', $checklist['sn_ont']);
+        $this->assertArrayHasKey('ont', $checklist);
+        $this->assertSame('ONT', $checklist['ont']);
         $this->assertArrayNotHasKey('port_lock', $checklist);
         $this->assertArrayNotHasKey('fat', $checklist);
         $this->assertArrayNotHasKey('splitter', $checklist);
 
         $normalized = PaOrder::normalizeQcChecklist([
-            'sn_ont' => true,
+            'ont' => true,
             'kabel' => '0',
         ]);
 
-        $this->assertTrue($normalized['sn_ont']);
+        $this->assertTrue($normalized['ont']);
         $this->assertFalse($normalized['kabel']);
     }
 
@@ -57,18 +57,24 @@ class BlueprintQcChecklistTest extends TestCase
             'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
             'qc_status' => null,
         ]);
-        $reason = QcRejectReason::create([
-            'code' => 'kabel_test',
-            'label' => 'Kabel belum sesuai',
+        $reasons = collect(['A', 'B', 'C'])->mapWithKeys(fn ($category) => [
+            $category => QcRejectReason::create([
+                'category' => $category,
+                'code' => strtolower($category) . '_test',
+                'label' => "Alasan {$category}",
+            ]),
         ]);
 
         $response = $this->actingAs($admin)->post(route('admin.qc.review', $paOrder), [
             'decision' => 'reject',
-            'qc_note' => 'Kabel belum sesuai.',
-            'reason_id' => $reason->id,
+            'qc_failures' => [
+                'A' => ['reason_id' => $reasons['A']->id, 'note' => 'Helm tidak terlihat'],
+                'B' => ['reason_id' => $reasons['B']->id, 'note' => 'SN buram'],
+                'C' => ['reason_id' => $reasons['C']->id, 'note' => 'Panjang salah'],
+            ],
             'qc_checks' => array_merge(
                 array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
-                ['k3_awal' => false, 'sn_ont' => false, 'kabel' => false],
+                ['k3_awal' => false, 'ont' => false, 'kabel' => false],
             ),
         ]);
 
@@ -84,8 +90,8 @@ class BlueprintQcChecklistTest extends TestCase
         ]);
 
         $qcLog = $paOrder->fresh()->statusLogs()->latest('id')->firstOrFail();
-        $this->assertStringContainsString('SN ONT tidak terbaca', $qcLog->note);
-        $this->assertStringContainsString('APD lengkap sebelum pekerjaan', $qcLog->note);
+        $this->assertStringContainsString('B. ONT: Alasan B', $qcLog->note);
+        $this->assertStringContainsString('A. K3 awal: Alasan A', $qcLog->note);
 
         $this->assertNotNull($paOrder->fresh()->qc_checklist);
     }
@@ -100,7 +106,7 @@ class BlueprintQcChecklistTest extends TestCase
             'sn_ont_readable' => false,
         ]);
         $checks = array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true);
-        $checks['sn_ont'] = false;
+        $checks['ont'] = false;
 
         $this->actingAs($admin)
             ->from(route('admin.qc.show', $paOrder))
@@ -111,7 +117,7 @@ class BlueprintQcChecklistTest extends TestCase
             ])
             ->assertOk()
             ->assertSee('Checklist berikut belum lolos')
-            ->assertSee('SN ONT terbaca');
+            ->assertSee('B. ONT');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
@@ -140,7 +146,7 @@ class BlueprintQcChecklistTest extends TestCase
             ->get(route('admin.qc.show', $paOrder))
             ->assertOk()
             ->assertSee('Foto wajib belum lengkap')
-            ->assertSee('Foto ONT tampak depan');
+            ->assertSee('Foto ONT belakang (SN)');
 
         $this->actingAs($admin)
             ->from(route('admin.qc.show', $paOrder))
@@ -151,7 +157,7 @@ class BlueprintQcChecklistTest extends TestCase
             ])
             ->assertOk()
             ->assertSee('Foto wajib berikut belum ada')
-            ->assertSee('Foto ONT tampak depan');
+            ->assertSee('Foto ONT belakang (SN)');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
@@ -170,7 +176,7 @@ class BlueprintQcChecklistTest extends TestCase
             'kwh_status' => 'ADA',
         ]);
 
-        foreach (['k3_awal', 'ont_depan', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
+        foreach (['k3_awal', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
             Evidence::create([
                 'pa_id' => $paOrder->id,
                 'type' => $type,
@@ -265,7 +271,7 @@ class BlueprintQcChecklistTest extends TestCase
             'sn_ont_readable' => false,
         ]);
 
-        foreach (['k3_awal', 'ont_depan', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
+        foreach (['k3_awal', 'ont_belakang_sn', 'fat_terdekat', 'k3_akhir', 'ba_pengambilan_perangkat'] as $type) {
             Evidence::create([
                 'pa_id' => $paOrder->id,
                 'type' => $type,
@@ -305,7 +311,7 @@ class BlueprintQcChecklistTest extends TestCase
             'qc_status' => PaOrder::QC_STATUS_PASSED,
             'current_status' => PaOrder::QC_STATUS_PASSED,
         ]);
-        $this->assertTrue($paOrder->fresh()->qc_checklist['sn_ont']);
+        $this->assertTrue($paOrder->fresh()->qc_checklist['ont']);
     }
 
     public function test_qc_index_separates_ready_kendala_revisi_and_reviewed_pa_without_loading_evidence(): void
@@ -501,7 +507,7 @@ class BlueprintQcChecklistTest extends TestCase
                 'qc_checks' => $checks,
             ])
             ->assertRedirect(route('admin.qc.index'))
-            ->assertSessionHasErrors('reason_id');
+            ->assertSessionHasErrors('qc_failures.C.reason_id');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,

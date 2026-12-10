@@ -28,6 +28,7 @@ class AdminGovernanceAndReportsTest extends TestCase
 
         $this->actingAs($admin)
             ->post(route('admin.qc-reject-reasons.store'), [
+                'category' => 'B',
                 'code' => 'foto_tidak_jelas',
                 'label' => 'Foto tidak jelas',
                 'description' => 'Bukti foto tidak bisa diverifikasi.',
@@ -39,6 +40,7 @@ class AdminGovernanceAndReportsTest extends TestCase
 
         $this->actingAs($admin)
             ->patch(route('admin.qc-reject-reasons.update', $reason), [
+                'category' => 'B',
                 'code' => 'foto_tidak_jelas',
                 'label' => 'Foto kurang jelas',
                 'description' => 'Perlu verifikasi ulang.',

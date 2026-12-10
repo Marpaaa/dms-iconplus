@@ -51,7 +51,6 @@ class GenerateDummyEvidenceCommand extends Command
         foreach ($paOrders as $paOrder) {
             $requiredTypes = [
                 'k3_awal',
-                'ont_depan',
                 'ont_belakang_sn',
                 'fat_terdekat',
                 'kwh_meter',
@@ -97,7 +96,6 @@ class GenerateDummyEvidenceCommand extends Command
     {
         $titleMap = [
             'k3_awal' => 'K3 Awal',
-            'ont_depan' => 'ONT Depan',
             'ont_belakang_sn' => 'ONT Belakang SN',
             'fat_terdekat' => 'Kabel/Jaringan',
             'kwh_meter' => 'KWH Meter',

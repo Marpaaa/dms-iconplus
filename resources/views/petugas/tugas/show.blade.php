@@ -23,29 +23,27 @@
 
         @if ($paOrder->qc_status === \App\Models\PaOrder::QC_STATUS_REJECTED)
             @php
-                $failedQcChecks = collect($paOrder->qc_checklist ?? [])
-                    ->filter(fn ($passed) => ! $passed)
-                    ->keys()
-                    ->map(fn ($key) => \App\Models\PaOrder::blueprintQcChecklist()[$key] ?? $key)
-                    ->values();
+                $qcFailures = $paOrder->qc_reject_details['failures'] ?? [];
+                $failedCategories = $paOrder->failedQcCategories();
             @endphp
             <x-mobile.card class="border border-rose-200 bg-rose-50 p-5 text-rose-950">
                 <p class="text-[10px] font-extrabold uppercase tracking-[0.12em] text-rose-500">Revisi QC</p>
-                <h2 class="mt-2 text-lg font-extrabold">{{ $paOrder->qcRejectReason?->label ?? 'QC ditolak' }}</h2>
-                @if ($paOrder->qc_note)
-                    <p class="mt-2 break-words text-sm leading-6">{{ $paOrder->qc_note }}</p>
-                @endif
-                @if ($failedQcChecks->isNotEmpty())
-                    <div class="mt-3 rounded-2xl bg-white/70 p-3">
-                        <p class="text-xs font-extrabold uppercase tracking-wide text-rose-500">Bagian yang harus diperbaiki</p>
-                        <ul class="mt-2 list-disc space-y-1 pl-5 text-sm font-semibold">
-                            @foreach ($failedQcChecks as $failedQcCheck)
-                                <li>{{ $failedQcCheck }}</li>
-                            @endforeach
-                        </ul>
-                    </div>
-                @endif
-                <p class="mt-3 text-xs leading-5 text-rose-800">Tekan Mulai Revisi, ulangi checklist Close PA, lalu kirim ulang untuk QC.</p>
+                <h2 class="mt-2 text-lg font-extrabold">Bagian yang harus diperbaiki</h2>
+                <div class="mt-3 space-y-2">
+                    @foreach ($failedCategories as $category)
+                        @php $failure = $qcFailures[$category] ?? []; @endphp
+                        <div class="rounded-2xl bg-white/70 p-3">
+                            <p class="text-sm font-extrabold">{{ $category }}. {{ \App\Models\PaOrder::blueprintQcCategories()[$category]['label'] }}</p>
+                            @if (! empty($failure['reason']))
+                                <p class="mt-1 text-sm font-semibold">{{ $failure['reason'] }}</p>
+                            @endif
+                            @if (! empty($failure['note']))
+                                <p class="mt-1 break-words text-sm leading-6">{{ $failure['note'] }}</p>
+                            @endif
+                        </div>
+                    @endforeach
+                </div>
+                <p class="mt-3 text-xs leading-5 text-rose-800">Tekan Mulai Revisi. Hanya bagian di atas yang dapat direvisi, bagian lain terkunci.</p>
             </x-mobile.card>
         @endif
 
@@ -189,7 +187,12 @@
         @can('complete', $paOrder)
             @php
                 $savedStep = (int) str_replace('STEP_', '', (string) $paOrder->close_icrm_step);
-                $currentStep = min($savedStep + 1, 6);
+                $isQcRevision = $paOrder->isQcRevision();
+                $revisionSteps = $paOrder->qcRevisionSteps();
+                $revisedSteps = $paOrder->revisedQcSteps();
+                $currentStep = $isQcRevision
+                    ? (collect($revisionSteps)->first(fn ($step) => ! in_array($step, $revisedSteps, true)) ?? 6)
+                    : min($savedStep + 1, 6);
                 $stepLabels = [
                     1 => 'K3 Safety First',
                     2 => 'Dismantle — ONT',
@@ -198,13 +201,17 @@
                     5 => 'K3 Safety Final',
                     6 => 'BA Pengambilan Perangkat',
                 ];
-                $stepProgress = (int) round(($savedStep / 6) * 100);
+                $stepProgress = $isQcRevision
+                    ? (int) round((count($revisedSteps) / max(count($revisionSteps), 1)) * 100)
+                    : (int) round(($savedStep / 6) * 100);
+                $isLastRevisionStep = $isQcRevision
+                    && collect($revisionSteps)->filter(fn ($step) => ! in_array($step, $revisedSteps, true))->count() === 1;
             @endphp
             <x-mobile.card id="close-icrm" class="scroll-mt-24 p-5">
                 <div class="flex items-start justify-between gap-3">
                     <div>
                         <x-mobile.pill-label tone="blue">Close PA</x-mobile.pill-label>
-                        <h2 class="mt-2 text-lg font-extrabold text-slate-950">Langkah {{ $currentStep }} dari 6</h2>
+                        <h2 class="mt-2 text-lg font-extrabold text-slate-950">{{ $isQcRevision ? 'Revisi Langkah ' . $currentStep : 'Langkah ' . $currentStep . ' dari 6' }}</h2>
                     </div>
                     <x-mobile.status-badge :status="$savedStep >= 6 ? 'DONE' : ($savedStep > 0 ? 'ON_PROGRESS' : 'ASSIGNED')" :label="$savedStep >= 6 ? 'Selesai' : ($savedStep > 0 ? 'Berjalan' : 'Belum dimulai')" />
                 </div>
@@ -213,13 +220,15 @@
                 <ol class="mt-4 grid grid-cols-2 gap-2" aria-label="Tahapan checklist Close PA">
                     @foreach ($stepLabels as $stepNo => $stepLabel)
                         @php
-                            $stepClass = $stepNo <= $savedStep
+                            $stepDone = $isQcRevision ? in_array($stepNo, $revisedSteps, true) : $stepNo <= $savedStep;
+                            $stepLocked = $isQcRevision && ! in_array($stepNo, $revisionSteps, true);
+                            $stepClass = $stepDone
                                 ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                                : ($stepNo === $currentStep ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-slate-100 bg-slate-50 text-slate-500');
+                                : ($stepNo === $currentStep && ! $stepLocked ? 'border-sky-300 bg-sky-50 text-sky-900' : 'border-slate-100 bg-slate-50 text-slate-400');
                         @endphp
                         <li class="flex min-h-[68px] min-w-0 items-center gap-2 rounded-2xl border p-2.5 {{ $stepClass }}">
-                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold {{ $stepNo <= $savedStep ? 'bg-emerald-600 text-white' : ($stepNo === $currentStep ? 'bg-sky-600 text-white' : 'bg-slate-200 text-slate-600') }}">
-                                {{ $stepNo <= $savedStep ? '✓' : $stepNo }}
+                            <span class="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-extrabold {{ $stepDone ? 'bg-emerald-600 text-white' : ($stepNo === $currentStep && ! $stepLocked ? 'bg-sky-600 text-white' : 'bg-slate-200 text-slate-600') }}">
+                                {{ $stepDone ? '✓' : ($stepLocked ? '🔒' : $stepNo) }}
                             </span>
                             <span class="min-w-0 break-words text-xs font-bold leading-4">{{ $stepLabel }}</span>
                         </li>
@@ -245,10 +254,7 @@
                                 <x-mobile.file-upload id="foto-k3-awal" name="foto_k3_awal" label="Unggah foto K3 awal" required />
                             </div>
                         @elseif ($currentStep === 2)
-                            <div class="space-y-3">
-                                <x-mobile.file-upload id="foto-ont-depan" name="foto_ont_depan" label="Foto ONT tampak depan" required />
-                                <x-mobile.file-upload id="foto-ont-belakang-sn" name="foto_ont_belakang_sn" label="Foto belakang ONT dengan SN terlihat" required />
-                            </div>
+                            <x-mobile.file-upload id="foto-ont-belakang-sn" name="foto_ont_belakang_sn" label="Foto belakang ONT dengan SN terlihat" required />
                             <label class="block text-sm font-bold text-slate-800" for="serial-number-ont">Serial Number ONT
                                 <input type="text" id="serial-number-ont" name="serial_number_ont" value="{{ old('serial_number_ont', $paOrder->serial_number_ont) }}" maxlength="120" required class="mt-1">
                             </label>
@@ -307,8 +313,8 @@
                         @endif
 
                         <x-mobile.toast type="info">Bukti langkah wajib diperiksa sebelum melanjutkan.</x-mobile.toast>
-                        <x-mobile.btn-primary type="submit" class="w-full" data-loading-button data-loading-text="{{ $currentStep === 6 ? 'Mengirim...' : 'Menyimpan...' }}">
-                            {{ $currentStep === 6 ? 'Kirim BA & Selesaikan PA' : 'Simpan & Lanjutkan' }}
+                        <x-mobile.btn-primary type="submit" class="w-full" data-loading-button data-loading-text="{{ ($isQcRevision ? $isLastRevisionStep : $currentStep === 6) ? 'Mengirim...' : 'Menyimpan...' }}">
+                            {{ $isQcRevision ? ($isLastRevisionStep ? 'Kirim Revisi untuk QC' : 'Simpan Revisi & Lanjutkan') : ($currentStep === 6 ? 'Kirim BA & Selesaikan PA' : 'Simpan & Lanjutkan') }}
                         </x-mobile.btn-primary>
                     </form>
                 @else

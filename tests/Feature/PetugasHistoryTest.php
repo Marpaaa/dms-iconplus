@@ -348,7 +348,7 @@ class PetugasHistoryTest extends TestCase
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
         $petugas = User::factory()->create(['role_id' => $petugasRole->id, 'is_active' => true]);
         $officer = Officer::factory()->create(['user_id' => $petugas->id, 'is_active' => true]);
-        $reason = QcRejectReason::create(['code' => 'qc_rework', 'label' => 'Perlu perbaikan']);
+        $reason = QcRejectReason::create(['category' => 'A', 'code' => 'qc_rework', 'label' => 'Perlu perbaikan']);
         $paOrder = PaOrder::factory()->create([
             'current_status' => PaOrder::BLUEPRINT_STATUS_PENDING_QC,
             'qc_status' => PaOrder::QC_STATUS_PENDING,
@@ -362,8 +362,8 @@ class PetugasHistoryTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.qc.review', $paOrder), [
                 'decision' => 'reject',
-                'reason_id' => $reason->id,
-                'qc_checks' => array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
+                'qc_failures' => ['A' => ['reason_id' => $reason->id, 'note' => 'Perbaiki K3 awal']],
+                'qc_checks' => array_merge(array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true), ['k3_awal' => false]),
             ])
             ->assertRedirect(route('admin.qc.show', $paOrder));
 
@@ -856,10 +856,7 @@ class PetugasHistoryTest extends TestCase
         $petugasRole = Role::query()->create(['name' => 'petugas']);
         $admin = User::factory()->create(['role_id' => $adminRole->id, 'is_active' => true]);
         $petugas = User::factory()->create(['role_id' => $petugasRole->id, 'is_active' => true]);
-        $reason = QcRejectReason::create([
-            'code' => 'sn_ont_tidak_terbaca',
-            'label' => 'SN ONT tidak terbaca',
-        ]);
+        $reason = QcRejectReason::where('code', 'b_ont_tidak_sesuai')->firstOrFail();
         $region = \App\Models\Region::create([
             'kabupaten_kota' => 'Bandung',
             'kecamatan' => 'Coblong',
@@ -876,15 +873,14 @@ class PetugasHistoryTest extends TestCase
         $this->actingAs($petugas)
             ->post(route('petugas.tasks.close-icrm', $paOrder), [
                 'step_number' => 2,
-                'foto_ont_depan' => UploadedFile::fake()->create('ont-depan.jpg', 10, 'image/jpeg'),
                 'foto_ont_belakang_sn' => UploadedFile::fake()->create('ont-sn.jpg', 10, 'image/jpeg'),
-                'sn_ont_readable' => '1',
+                'serial_number_ont' => 'SN-TEST-001',
             ])
             ->assertRedirect(route('petugas.tasks.show', $paOrder));
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
-            'serial_number_ont' => null,
+            'serial_number_ont' => 'SN-TEST-001',
         ]);
         $this->assertDatabaseHas('evidences', ['pa_id' => $paOrder->id, 'type' => 'ont_belakang_sn']);
 
@@ -898,15 +894,14 @@ class PetugasHistoryTest extends TestCase
             ->followingRedirects()
             ->post(route('admin.qc.review', $paOrder), [
                 'decision' => 'approve',
-                'reason_id' => $reason->id,
                 'qc_checks' => array_merge(
                     array_fill_keys(array_keys(PaOrder::blueprintQcChecklist()), true),
-                    ['sn_ont' => '0'],
+                    ['ont' => '0'],
                 ),
             ])
             ->assertOk()
             ->assertSee('Checklist berikut belum lolos')
-            ->assertSee('SN ONT terbaca');
+            ->assertSee('B. ONT');
 
         $this->assertDatabaseHas('pa_orders', [
             'id' => $paOrder->id,
