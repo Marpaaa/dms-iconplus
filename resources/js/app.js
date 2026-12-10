@@ -156,13 +156,22 @@ document.addEventListener('DOMContentLoaded', () => {
 		});
 	});
 
-	document.querySelectorAll('form[data-loading-form]').forEach((form) => {
-		form.addEventListener('submit', () => {
-			const button = form.querySelector('[data-loading-button]');
-			if (!button) return;
+	new Set(document.querySelectorAll('form[method="POST" i], form[data-loading-form]')).forEach((form) => {
+		form.addEventListener('submit', (event) => {
+			if (form.dataset.submitting === 'true') {
+				event.preventDefault();
+				return;
+			}
 
-			button.disabled = true;
-			button.textContent = button.dataset.loadingText || 'Menyimpan...';
+			form.dataset.submitting = 'true';
+			form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((button) => {
+				button.disabled = true;
+			});
+
+			const button = form.querySelector('[data-loading-button]');
+			if (button) {
+				button.textContent = button.dataset.loadingText || 'Menyimpan...';
+			}
 		});
 	});
 });

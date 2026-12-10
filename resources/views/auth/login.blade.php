@@ -21,7 +21,7 @@
         </div>
     @endif
 
-    <form method="POST" action="{{ route('login.submit') }}" class="mt-6 space-y-5" x-data="{ showPassword: false }">
+    <form method="POST" action="{{ route('login.submit') }}" class="mt-6 space-y-5" x-data="{ showPassword: false }" data-loading-form>
         @csrf
 
         {{-- Peran Operasional: kemudahan UX saja, otorisasi sesungguhnya
@@ -122,7 +122,7 @@
             </span>
         </div>
 
-        <button type="submit" class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#00AEEF] py-2.5 text-sm font-extrabold text-white shadow-lg shadow-sky-500/20 transition hover:-translate-y-0.5 hover:bg-[#009bd5]">
+        <button type="submit" data-loading-button data-loading-text="Memproses masuk..." class="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#00AEEF] py-2.5 text-sm font-extrabold text-white shadow-lg shadow-sky-500/20 transition hover:-translate-y-0.5 hover:bg-[#009bd5] disabled:cursor-wait disabled:opacity-70">
             Masuk ke sistem
             <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" />
