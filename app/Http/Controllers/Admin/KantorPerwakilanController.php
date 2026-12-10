@@ -16,7 +16,7 @@ class KantorPerwakilanController extends Controller
         $perPage = PaginationOptions::resolve($request->query('per_page'), 25);
 
         $kantorPerwakilan = KantorPerwakilan::query()
-            ->withCount(['regions', 'officers'])
+            ->withCount(['officers'])
             ->orderBy('nama')
             ->paginate($perPage)
             ->withQueryString();
@@ -66,7 +66,7 @@ class KantorPerwakilanController extends Controller
 
         if ($kantorPerwakilan->regions()->exists() || $kantorPerwakilan->officers()->exists()) {
             return back()->withErrors([
-                'kantorPerwakilan' => 'Kantor Perwakilan masih dipakai data wilayah atau petugas, tidak bisa dihapus.',
+                'kantorPerwakilan' => 'Kantor Perwakilan masih dipakai data petugas, tidak bisa dihapus.',
             ]);
         }
 

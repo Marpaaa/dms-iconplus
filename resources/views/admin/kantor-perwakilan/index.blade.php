@@ -77,7 +77,7 @@
                                         <input form="edit-kp-{{ $kp->id }}" type="number" step="any" name="latitude" value="{{ old('latitude', $kp->latitude) }}" aria-label="Latitude KP {{ $kp->nama }}" placeholder="Latitude" class="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-xs">
                                         <input form="edit-kp-{{ $kp->id }}" type="number" step="any" name="longitude" value="{{ old('longitude', $kp->longitude) }}" aria-label="Longitude KP {{ $kp->nama }}" placeholder="Longitude" class="min-w-0 rounded-lg border border-slate-200 px-2 py-1.5 text-xs">
                                     </div>
-                                    <div class="mt-2 text-xs text-slate-400">{{ $kp->regions_count ?? 0 }} wilayah · {{ $kp->officers_count ?? 0 }} petugas</div>
+                                    <div class="mt-2 text-xs text-slate-400">{{ $kp->officers_count ?? 0 }} petugas</div>
                                 </td>
                                 <td class="px-5 py-4">
                                     <button form="edit-kp-{{ $kp->id }}" type="submit" class="mb-2 rounded-lg bg-sky-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700">Simpan</button>
