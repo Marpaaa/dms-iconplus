@@ -42,7 +42,7 @@ class PaOrder extends Model
     protected $fillable = [
         'pa_number', 'customer_id', 'id_pln', 'id_pln_confirmed', 'customer_name', 'contact_phone', 'address',
         'latitude', 'longitude', 'geocode_status', 'geocode_error',
-        'region_id', 'wilayah', 'kecamatan', 'kelurahan', 'kantor_perwakilan_id', 'pa_date',
+        'region_id', 'wilayah', 'kecamatan', 'kelurahan', 'kantor_perwakilan_id', 'pa_date', 'kategori_pa',
         'current_status', 'current_officer_id', 'assigned_date', 'started_at',
         'completed_at', 'kendala_reason_id', 'notes', 'qc_status',
         'qc_reject_reason_id', 'qc_note', 'bast_document_id', 'payment_status',
@@ -73,6 +73,41 @@ class PaOrder extends Model
     public const STATUS_CLOSE_ICRM = 'CLOSE_ICRM';
 
     public const GEOCODE_STATUS_OK = 'OK';
+
+    public const KATEGORI_ALL = 'All';
+    public const KATEGORI_PRIORITAS = 'Prioritas';
+
+    /** Alasan kendala yang membuat status tampil menjadi Anomali. */
+    public const ANOMALI_KENDALA_LABELS = [
+        'Perangkat hilang',
+        'Perangkat sudah diambil oknum',
+    ];
+
+    public static function normalizeKategoriPa(?string $value): string
+    {
+        return mb_strtolower(trim((string) $value)) === 'prioritas'
+            ? self::KATEGORI_PRIORITAS
+            : self::KATEGORI_ALL;
+    }
+
+    /**
+     * Status ringkas untuk Master Data PA: Anomali, Done, atau
+     * On Progress (semua PA yang masih open).
+     */
+    public function getDisplayStatusAttribute(): string
+    {
+        if ($this->current_status === self::STATUS_DONE) {
+            return 'Done';
+        }
+
+        if ($this->current_status === self::STATUS_KENDALA
+            && ($this->kendala_reason_id === null
+                || in_array($this->kendalaReason?->label, self::ANOMALI_KENDALA_LABELS, true))) {
+            return 'Anomali';
+        }
+
+        return 'On Progress';
+    }
 
     public const QC_STATUS_PENDING = 'PENDING';
     public const QC_STATUS_PASSED = 'PASSED';

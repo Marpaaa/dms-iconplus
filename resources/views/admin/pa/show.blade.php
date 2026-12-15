@@ -85,6 +85,12 @@
                         <label class="text-xs font-semibold text-slate-700">Tanggal PA *
                             <input type="date" name="pa_date" required value="{{ old('pa_date', $paOrder->pa_date?->toDateString()) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>
+                        <label class="text-xs font-semibold text-slate-700">Kategori PA
+                            <select name="kategori_pa" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
+                                <option value="All" @selected(old('kategori_pa', $paOrder->kategori_pa) === 'All')>All</option>
+                                <option value="Prioritas" @selected(old('kategori_pa', $paOrder->kategori_pa) === 'Prioritas')>Prioritas</option>
+                            </select>
+                        </label>
                         <label class="text-xs font-semibold text-slate-700">Kecamatan
                             <input type="text" name="kecamatan" value="{{ old('kecamatan', $paOrder->kecamatan_display) }}" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm">
                         </label>

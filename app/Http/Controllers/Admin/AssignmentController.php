@@ -187,13 +187,20 @@ class AssignmentController extends Controller
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Batch PA');
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE', 'KATEGORI PA', 'STATUS']], null, 'A1');
         $sheet->getStyle('1:1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'] as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
         $sheet->getStyle('I2:I500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
+        foreach (['M' => '"All,Prioritas"', 'N' => '"ANOMALI,DONE,ON PROGRESS"'] as $column => $options) {
+            $validation = $sheet->getDataValidation($column . '2:' . $column . '500');
+            $validation->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST);
+            $validation->setFormula1($options);
+            $validation->setAllowBlank(true);
+            $validation->setShowDropDown(false);
+        }
 
         $petunjuk = $spreadsheet->createSheet();
         $petunjuk->setTitle('Petunjuk');
@@ -206,7 +213,8 @@ class AssignmentController extends Controller
             ['5. Hanya PA berstatus UNASSIGNED di KP yang dipilih yang bisa dibagikan.'],
             ['6. PA yang belum ada di Master Data PA akan dibuat baru (status UNASSIGNED) dan langsung masuk Master PA.'],
             ['7. PA yang sudah ditugaskan atau di luar KP akan dilewati dan dilaporkan.'],
-            ['8. Template lama 3 kolom (NO PA, ID PELANGGAN, CATATAN) masih bisa diupload.'],
+            ['8. Kolom KATEGORI PA diisi All atau Prioritas (kosong = All). Kolom STATUS diisi ANOMALI, DONE, atau ON PROGRESS (kosong = ON PROGRESS / PA open); yang bisa dibagikan hanya PA open.'],
+            ['9. Template lama 3 kolom (NO PA, ID PELANGGAN, CATATAN) masih bisa diupload.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -301,16 +309,32 @@ class AssignmentController extends Controller
                         'longitude' => $row['longitude'] ?? null,
                         'geocode_status' => ($row['latitude'] ?? null) !== null && ($row['longitude'] ?? null) !== null ? PaOrder::GEOCODE_STATUS_OK : null,
                         'pa_date' => $row['pa_date'] ?? now()->toDateString(),
-                        'current_status' => PaOrder::STATUS_UNASSIGNED,
+                        'kategori_pa' => PaOrder::normalizeKategoriPa($row['kategori_pa'] ?? null),
+                        'current_status' => match (mb_strtoupper(trim((string) ($row['status'] ?? '')))) {
+                            'DONE' => PaOrder::STATUS_DONE,
+                            'ANOMALI' => PaOrder::STATUS_KENDALA,
+                            default => PaOrder::STATUS_UNASSIGNED,
+                        },
+                        'completed_at' => mb_strtoupper(trim((string) ($row['status'] ?? ''))) === 'DONE' ? now() : null,
                     ]
                 );
 
                 if ($pa->wasRecentlyCreated) {
                     $createdCount++;
                 }
-            } elseif (filled($row['customer_name'] ?? null)
-                && (blank($pa->customer_name) || $pa->customer_name === $pa->customer_id || $pa->customer_name === $pa->pa_number)) {
-                $pa->update(['customer_name' => $row['customer_name']]);
+            } else {
+                $changes = [];
+                if (filled($row['customer_name'] ?? null)
+                    && (blank($pa->customer_name) || $pa->customer_name === $pa->customer_id || $pa->customer_name === $pa->pa_number)) {
+                    $changes['customer_name'] = $row['customer_name'];
+                }
+                if (filled($row['kategori_pa'] ?? null)
+                    && $pa->kategori_pa !== PaOrder::normalizeKategoriPa($row['kategori_pa'])) {
+                    $changes['kategori_pa'] = PaOrder::normalizeKategoriPa($row['kategori_pa']);
+                }
+                if ($changes !== []) {
+                    $pa->update($changes);
+                }
             }
 
             $inScope = (int) $pa->kantor_perwakilan_id === $office->id
@@ -593,6 +617,8 @@ class AssignmentController extends Controller
                     'pa_date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $paDate) ? $paDate : null,
                     'latitude' => is_numeric(str_replace(',', '.', $latitude)) ? (float) str_replace(',', '.', $latitude) : null,
                     'longitude' => is_numeric(str_replace(',', '.', $longitude)) ? (float) str_replace(',', '.', $longitude) : null,
+                    'kategori_pa' => $get('kategoripa') ?: null,
+                    'status' => $get('status') ?: null,
                 ];
             } else {
                 $customerId = trim((string) ($row[1] ?? ''));

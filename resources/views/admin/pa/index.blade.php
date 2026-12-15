@@ -29,16 +29,16 @@
 				<p class="mt-2 text-2xl font-extrabold text-slate-900">{{ number_format($paOrders->total()) }}</p>
 			</div>
 			<div class="page-panel p-4">
-				<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Assigned</p>
-				<p class="mt-2 text-2xl font-extrabold text-slate-900">{{ $paOrders->where('current_status', 'ASSIGNED')->count() }}</p>
+				<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Anomali</p>
+				<p class="mt-2 text-2xl font-extrabold text-red-600">{{ number_format($counts['anomali']) }}</p>
 			</div>
 			<div class="page-panel p-4">
 				<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">On Progress</p>
-				<p class="mt-2 text-2xl font-extrabold text-amber-600">{{ $paOrders->where('current_status', 'ON_PROGRESS')->count() }}</p>
+				<p class="mt-2 text-2xl font-extrabold text-amber-600">{{ number_format($counts['on_progress']) }}</p>
 			</div>
 			<div class="page-panel p-4">
 				<p class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Done</p>
-				<p class="mt-2 text-2xl font-extrabold text-emerald-600">{{ $paOrders->where('current_status', 'DONE')->count() }}</p>
+				<p class="mt-2 text-2xl font-extrabold text-emerald-600">{{ number_format($counts['done']) }}</p>
 			</div>
 		</div>
 
@@ -70,7 +70,7 @@
 			<section class="page-panel p-5">
 				<div class="mb-4">
 					<h3 class="text-lg font-bold text-slate-900">Upload Excel</h3>
-					<p class="text-xs text-slate-400">Import banyak PA sekaligus. Kolom: NO PA, ID PELANGGAN, NAMA PELANGGAN, ID PLN, TELEPON, ALAMAT, WILAYAH, KP, TANGGAL PA, CATATAN, LATITUDE, LONGITUDE.</p>
+					<p class="text-xs text-slate-400">Import banyak PA sekaligus. Kolom: NO PA, ID PELANGGAN, NAMA PELANGGAN, ID PLN, TELEPON, ALAMAT, WILAYAH, KP, TANGGAL PA, CATATAN, LATITUDE, LONGITUDE, KATEGORI PA, STATUS.</p>
 				</div>
 				<form method="POST" action="{{ route('admin.pa.import') }}" enctype="multipart/form-data" class="flex flex-wrap items-end gap-3">
 					@csrf
@@ -142,7 +142,14 @@
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Tanggal PA *</label>
 						<input type="date" name="pa_date" required value="{{ old('pa_date', now()->toDateString()) }}" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>
-					<div class="sm:col-span-2">
+					<div>
+						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Kategori PA</label>
+						<select name="kategori_pa" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
+							<option value="All" @selected(old('kategori_pa') === 'All')>All</option>
+							<option value="Prioritas" @selected(old('kategori_pa') === 'Prioritas')>Prioritas</option>
+						</select>
+					</div>
+					<div>
 						<label class="mb-1 block text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">Catatan</label>
 						<input type="text" name="notes" value="{{ old('notes') }}" placeholder="Catatan (opsional)" class="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700">
 					</div>
@@ -153,12 +160,17 @@
 			</section>
 		</div>
 	@endcan
-	<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-5">
+	<form method="GET" action="{{ route('admin.pa.index') }}" class="page-panel mb-5 grid grid-cols-1 gap-3 p-4 md:grid-cols-2 xl:grid-cols-6">
 		<input name="search" value="{{ request('search') }}" placeholder="Cari No PA, ID/nama pelanggan, kabupaten, kecamatan, kelurahan" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 focus:border-sky-400 focus:bg-white xl:col-span-2">
+		<select name="kategori_pa" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
+			<option value="">Semua kategori PA</option>
+			<option value="All" @selected(request('kategori_pa') === 'All')>All</option>
+			<option value="Prioritas" @selected(request('kategori_pa') === 'Prioritas')>Prioritas</option>
+		</select>
 		<select name="status" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua status</option>
-			@foreach ($statuses as $status)
-				<option value="{{ $status }}" @selected(request('status') === $status)>{{ $status === 'CLOSE_ICRM' ? 'CLOSE' : str_replace('_', ' ', $status) }}</option>
+			@foreach ($statuses as $status => $label)
+				<option value="{{ $status }}" @selected(request('status') === $status)>{{ $label }}</option>
 			@endforeach
 		</select>
 		<select name="kantor_perwakilan_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
@@ -175,7 +187,7 @@
 
 	<div class="page-panel overflow-hidden">
 		<div class="overflow-x-auto">
-			<table class="w-full text-left text-sm">
+			<table class="w-full min-w-[1280px] text-left text-sm">
 				<thead class="bg-slate-50 text-[11px] uppercase tracking-[0.12em] text-slate-500">
 					<tr>
 						<th class="px-5 py-3 font-medium">No PA</th>
@@ -187,6 +199,7 @@
 						<th class="px-5 py-3 font-medium">Kelurahan</th>
 						<th class="px-5 py-3 font-medium">Petugas</th>
 						<th class="px-5 py-3 font-medium">Tanggal PA</th>
+						<th class="px-5 py-3 font-medium">Kategori PA</th>
 						<th class="px-5 py-3 font-medium">Status</th>
 						<th class="px-5 py-3 font-medium">Lokasi</th>
 						<th class="px-5 py-3 font-medium text-right">Aksi</th>
@@ -206,7 +219,8 @@
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->kelurahan_display ?? '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status !== \App\Models\PaOrder::STATUS_UNASSIGNED ? ($paOrder->currentOfficer?->name ?? '-') : '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->pa_date?->format('d/m/Y') ?? '-' }}</td>
-							<td class="px-5 py-4"><x-badge-status :status="$paOrder->current_status" /></td>
+							<td class="px-5 py-4"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold {{ $paOrder->kategori_pa === 'Prioritas' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-600' }}">{{ $paOrder->kategori_pa ?? 'All' }}</span></td>
+							<td class="px-5 py-4"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold {{ $paOrder->display_status === 'Anomali' ? 'bg-red-100 text-red-700' : ($paOrder->display_status === 'Done' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700') }}">{{ $paOrder->display_status }}</span></td>
 							<td class="px-5 py-4">
 								@php
 									$locationStatus = ($paOrder->latitude !== null && $paOrder->longitude !== null)
@@ -221,7 +235,7 @@
 							<td class="px-5 py-4 text-right"><a href="{{ route('admin.pa.show', $paOrder) }}" class="inline-flex items-center rounded-lg bg-sky-50 px-2.5 py-1.5 text-sm font-semibold text-sky-700 hover:bg-sky-100">Detail</a></td>
 						</tr>
 					@empty
-						<tr><td colspan="12" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
+						<tr><td colspan="13" class="px-5 py-10 text-center text-sm text-slate-400">Belum ada data PA yang sesuai filter.</td></tr>
 					@endforelse
 				</tbody>
 			</table>

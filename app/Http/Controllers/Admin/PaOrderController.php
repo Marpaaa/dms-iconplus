@@ -21,7 +21,7 @@ class PaOrderController extends Controller
     {
         $this->authorize('viewAny', PaOrder::class);
 
-        $query = PaOrder::with(['region', 'currentOfficer'])
+        $query = PaOrder::with(['region', 'currentOfficer', 'kendalaReason'])
             ->when($request->filled('search'), function ($query) use ($request) {
                 $search = $request->string('search')->trim();
 
@@ -40,28 +40,37 @@ class PaOrderController extends Controller
                         });
                 });
             })
-            ->when($request->filled('status'), fn ($query) => $query->where('current_status', $request->input('status')))
+            ->when($request->filled('kategori_pa'), fn ($query) => $query->where('kategori_pa', PaOrder::normalizeKategoriPa($request->input('kategori_pa'))))
             ->when($request->filled('kantor_perwakilan_id'), fn ($query) => $query->where('kantor_perwakilan_id', $request->integer('kantor_perwakilan_id')))
-            ->when($request->filled('pa_date'), fn ($query) => $query->whereDate('pa_date', $request->input('pa_date')))
+            ->when($request->filled('pa_date'), fn ($query) => $query->whereDate('pa_date', $request->input('pa_date')));
+
+        $anomali = fn ($query) => $query->where('current_status', PaOrder::STATUS_KENDALA)
+            ->where(fn ($query) => $query->whereNull('kendala_reason_id')
+                ->orWhereHas('kendalaReason', fn ($reason) => $reason->whereIn('label', PaOrder::ANOMALI_KENDALA_LABELS)));
+        $counts = [
+            'total' => (clone $query)->count(),
+            'anomali' => $anomali(clone $query)->count(),
+            'done' => (clone $query)->where('current_status', PaOrder::STATUS_DONE)->count(),
+        ];
+        $counts['on_progress'] = $counts['total'] - $counts['anomali'] - $counts['done'];
+
+        $query->when($request->filled('status'), function ($query) use ($request, $anomali) {
+                match ($request->input('status')) {
+                    'ANOMALI' => $anomali($query),
+                    'DONE' => $query->where('current_status', PaOrder::STATUS_DONE),
+                    'ON_PROGRESS' => $query->where('current_status', '!=', PaOrder::STATUS_DONE)
+                        ->where(fn ($query) => $query->where('current_status', '!=', PaOrder::STATUS_KENDALA)
+                            ->orWhereHas('kendalaReason', fn ($reason) => $reason->whereNotIn('label', PaOrder::ANOMALI_KENDALA_LABELS))),
+                    default => null,
+                };
+            })
             ->orderByDesc('pa_date')
             ->orderBy('pa_number');
 
         return view('admin.pa.index', [
             'paOrders' => $query->paginate(25)->withQueryString(),
-            'statuses' => [
-                PaOrder::STATUS_UNASSIGNED,
-                PaOrder::STATUS_ASSIGNED,
-                PaOrder::STATUS_ON_PROGRESS,
-                PaOrder::STATUS_KENDALA,
-                PaOrder::STATUS_CLOSE_ICRM,
-                PaOrder::STATUS_DONE,
-                PaOrder::BLUEPRINT_STATUS_PENDING_QC,
-                PaOrder::QC_STATUS_PASSED,
-                PaOrder::QC_STATUS_REJECTED,
-                PaOrder::BLUEPRINT_STATUS_BAST_ISSUED,
-                PaOrder::BLUEPRINT_STATUS_BAST_VOID,
-                PaOrder::BLUEPRINT_STATUS_PAID,
-            ],
+            'counts' => $counts,
+            'statuses' => ['ANOMALI' => 'Anomali', 'DONE' => 'Done', 'ON_PROGRESS' => 'On Progress'],
             'kantorPerwakilans' => KantorPerwakilan::query()->orderBy('nama')->get(),
         ]);
     }
@@ -100,6 +109,7 @@ class PaOrderController extends Controller
             'kelurahan' => ['nullable', 'string', 'max:150'],
             'kantor_perwakilan_id' => ['required', 'integer', 'exists:kantor_perwakilan,id'],
             'pa_date' => ['required', 'date'],
+            'kategori_pa' => ['nullable', 'string', 'in:All,Prioritas'],
             'notes' => ['nullable', 'string'],
         ]);
 
@@ -117,6 +127,7 @@ class PaOrderController extends Controller
             'kelurahan' => $wilayah['kelurahan'],
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'],
             'pa_date' => $data['pa_date'],
+            'kategori_pa' => PaOrder::normalizeKategoriPa($data['kategori_pa'] ?? null),
         ]);
 
         return back()->with('status', 'PA ' . trim($data['pa_number']) . ' berhasil diperbarui.');
@@ -159,15 +170,22 @@ class PaOrderController extends Controller
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         $sheet->setTitle('Import PA');
-        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE']], null, 'A1');
+        $sheet->fromArray([['NO PA', 'ID PELANGGAN', 'NAMA PELANGGAN', 'ID PLN', 'TELEPON', 'ALAMAT', 'WILAYAH', 'KP', 'TANGGAL PA', 'CATATAN', 'LATITUDE', 'LONGITUDE', 'KATEGORI PA', 'STATUS']], null, 'A1');
         $sheet->getStyle('1:1')->getFont()->setBold(true);
         $sheet->freezePane('A2');
-        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L'] as $column) {
+        foreach (['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N'] as $column) {
             $sheet->getColumnDimension($column)->setAutoSize(true);
         }
 
         // Kolom TANGGAL PA: format YYYY-MM-DD supaya terbaca konsisten saat import.
         $sheet->getStyle('I2:I500')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
+        foreach (['M' => '"All,Prioritas"', 'N' => '"ANOMALI,DONE,ON PROGRESS"'] as $column => $options) {
+            $validation = $sheet->getDataValidation($column . '2:' . $column . '500');
+            $validation->setType(\PhpOffice\PhpSpreadsheet\Cell\DataValidation::TYPE_LIST);
+            $validation->setFormula1($options);
+            $validation->setAllowBlank(true);
+            $validation->setShowDropDown(false);
+        }
 
         $petunjuk = $spreadsheet->createSheet();
         $petunjuk->setTitle('Petunjuk');
@@ -181,7 +199,8 @@ class PaOrderController extends Controller
             ['6. Kolom LATITUDE (-90 s.d. 90) dan LONGITUDE (-180 s.d. 180) boleh dikosongkan. PA tanpa koordinat tetap bisa dinavigasi petugas memakai alamatnya di Google Maps.'],
             ['7. Satu baris = satu PA. Upload file ini di halaman Master Data PA.'],
             ['8. PA yang sudah ada tidak dibuat ulang; nama pelanggan, koordinat, dan wilayahnya dilengkapi bila masih kosong.'],
-            ['9. File template lama (6 kolom), template 11 kolom tanpa NAMA PELANGGAN, dan template 13 kolom dengan KECAMATAN/KELURAHAN terpisah masih bisa diupload seperti biasa.'],
+            ['9. Kolom KATEGORI PA diisi All atau Prioritas (kosong = All). Kolom STATUS diisi ANOMALI, DONE, atau ON PROGRESS (kosong = ON PROGRESS / PA open).'],
+            ['10. File template lama (6 kolom), template 11 kolom tanpa NAMA PELANGGAN, dan template 13 kolom dengan KECAMATAN/KELURAHAN terpisah masih bisa diupload seperti biasa.'],
         ], null, 'A1');
         $petunjuk->getColumnDimension('A')->setAutoSize(true);
 
@@ -271,6 +290,10 @@ class PaOrderController extends Controller
                         }
                     }
                 }
+                if (filled($row['kategori_pa'] ?? null)
+                    && $paOrder->kategori_pa !== PaOrder::normalizeKategoriPa($row['kategori_pa'])) {
+                    $changes['kategori_pa'] = PaOrder::normalizeKategoriPa($row['kategori_pa']);
+                }
                 if ($changes !== []) {
                     $paOrder->update($changes);
                     $updated++;
@@ -308,7 +331,13 @@ class PaOrderController extends Controller
                     'longitude' => $row['longitude'],
                     'geocode_status' => $row['latitude'] !== null && $row['longitude'] !== null ? PaOrder::GEOCODE_STATUS_OK : null,
                     'pa_date' => $row['pa_date'] ?? now()->toDateString(),
-                    'current_status' => PaOrder::STATUS_UNASSIGNED,
+                    'kategori_pa' => PaOrder::normalizeKategoriPa($row['kategori_pa'] ?? null),
+                    'current_status' => match (mb_strtoupper(trim((string) ($row['status'] ?? '')))) {
+                        'DONE' => PaOrder::STATUS_DONE,
+                        'ANOMALI' => PaOrder::STATUS_KENDALA,
+                        default => PaOrder::STATUS_UNASSIGNED,
+                    },
+                    'completed_at' => mb_strtoupper(trim((string) ($row['status'] ?? ''))) === 'DONE' ? now() : null,
                 ]
             );
             $created++;
@@ -344,6 +373,7 @@ class PaOrderController extends Controller
             'kelurahan' => ['nullable', 'string', 'max:150'],
             'kantor_perwakilan_id' => ['required', 'integer', 'exists:kantor_perwakilan,id'],
             'pa_date' => ['required', 'date'],
+            'kategori_pa' => ['nullable', 'string', 'in:All,Prioritas'],
             'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
             'notes' => ['nullable', 'string'],
@@ -363,6 +393,7 @@ class PaOrderController extends Controller
             'kelurahan' => $wilayah['kelurahan'],
             'kantor_perwakilan_id' => $data['kantor_perwakilan_id'],
             'pa_date' => $data['pa_date'],
+            'kategori_pa' => PaOrder::normalizeKategoriPa($data['kategori_pa'] ?? null),
             'latitude' => $data['latitude'] ?? null,
             'longitude' => $data['longitude'] ?? null,
             'geocode_status' => filled($data['latitude'] ?? null) && filled($data['longitude'] ?? null) ? PaOrder::GEOCODE_STATUS_OK : null,
@@ -428,6 +459,8 @@ class PaOrderController extends Controller
                 $kelurahan = $get('kelurahan');
                 $kp = $get('kp');
                 $notes = $get('catatan');
+                $kategoriPa = $get('kategoripa');
+                $status = $get('status');
                 $paDate = $this->parseImportDate($row[$headerMap['tanggalpa']] ?? null);
                 $latitude = $this->parseImportCoordinate($row[$headerMap['latitude']] ?? null, -90, 90);
                 $longitude = $this->parseImportCoordinate($row[$headerMap['longitude']] ?? null, -180, 180);
@@ -443,6 +476,8 @@ class PaOrderController extends Controller
                 $kecamatan = '';
                 $kelurahan = '';
                 $paDate = null;
+                $kategoriPa = '';
+                $status = '';
                 $latitude = null;
                 $longitude = null;
             }
@@ -460,6 +495,8 @@ class PaOrderController extends Controller
                 'kp' => $kp !== '' ? $kp : null,
                 'notes' => $notes !== '' ? $notes : null,
                 'pa_date' => $paDate,
+                'kategori_pa' => $kategoriPa !== '' ? $kategoriPa : null,
+                'status' => $status !== '' ? $status : null,
                 'latitude' => $latitude,
                 'longitude' => $longitude,
             ];
