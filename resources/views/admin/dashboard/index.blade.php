@@ -41,20 +41,32 @@
         </div>
     </form>
 
-    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <x-stat-card label="Total PA Deaktivasi" :value="number_format($total)" icon="list" tone="slate" />
-        <x-stat-card label="Selesai / Done" :value="number_format($done).' ('.$statusPercentages['DONE'].'%)'" icon="list" tone="emerald" />
-        <x-stat-card label="Diproses" :value="number_format($onProgress).' ('.$statusPercentages['ON_PROGRESS'].'%)'" icon="sync" tone="sky" />
-        <x-stat-card label="Kendala" :value="number_format($kendala).' ('.$statusPercentages['KENDALA'].'%)'" icon="alert" tone="amber" />
-        <x-stat-card label="Over SLA" :value="number_format($overSla)" icon="clock" tone="red" />
-    </div>
+    <div x-data="{ showOthers: false }">
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
+            <x-stat-card label="Total PA Deaktivasi" :value="number_format($total)" icon="list" tone="slate" />
+            <x-stat-card label="Selesai / Done" :value="number_format($done).' ('.$statusPercentages['DONE'].'%)'" icon="list" tone="emerald" />
+            <x-stat-card label="Diproses" :value="number_format($onProgress).' ('.$statusPercentages['ON_PROGRESS'].'%)'" icon="sync" tone="sky" />
+            <x-stat-card label="Kendala" :value="number_format($kendala).' ('.$statusPercentages['KENDALA'].'%)'" icon="alert" tone="amber" />
+            <button type="button" @click="showOthers = ! showOthers" :aria-expanded="showOthers.toString()" class="page-panel p-5 text-left transition hover:bg-slate-50">
+                <span class="flex items-start justify-between gap-3">
+                    <span class="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Lainnya</span>
+                    <span class="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-600 transition" :class="showOthers ? 'rotate-180' : ''">
+                        <svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7" /></svg>
+                    </span>
+                </span>
+                <span class="mt-3 block text-2xl font-extrabold tracking-tight text-slate-900" x-text="showOthers ? 'Sembunyikan' : 'Lihat detail'"></span>
+                <span class="mt-1 block text-xs text-slate-400">Over SLA sampai Penolakan SN</span>
+            </button>
+        </div>
 
-    <div class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <x-stat-card label="QC Pending" :value="number_format($pendingQc)" icon="clock" tone="amber" />
-        <x-stat-card label="BAST final" :value="number_format($bastIssued)" icon="list" tone="sky" />
-        <x-stat-card label="Pembayaran tercatat" :value="'Rp '.number_format($paymentTotal, 0, ',', '.')" icon="list" tone="emerald" />
-        <x-stat-card label="K3 awal & akhir lengkap" :value="$k3Compliance['percentage'].'%'" icon="check" tone="emerald" />
-        <x-stat-card label="Penolakan SN" :value="number_format($snRejected)" icon="alert" tone="red" />
+        <div x-show="showOthers" x-cloak x-transition class="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <x-stat-card label="Over SLA" :value="number_format($overSla)" icon="clock" tone="red" />
+            <x-stat-card label="QC Pending" :value="number_format($pendingQc)" icon="clock" tone="amber" />
+            <x-stat-card label="BAST final" :value="number_format($bastIssued)" icon="list" tone="sky" />
+            <x-stat-card label="Pembayaran tercatat" :value="'Rp '.number_format($paymentTotal, 0, ',', '.')" icon="list" tone="emerald" />
+            <x-stat-card label="K3 awal & akhir lengkap" :value="$k3Compliance['percentage'].'%'" icon="check" tone="emerald" />
+            <x-stat-card label="Penolakan SN" :value="number_format($snRejected)" icon="alert" tone="red" />
+        </div>
     </div>
 
     <section class="mt-4 page-panel p-5 shadow-sm">
