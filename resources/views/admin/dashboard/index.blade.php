@@ -108,7 +108,6 @@
         <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
             <div>
                 <h3 class="text-base font-bold text-slate-900">Monitoring Dismantle</h3>
-                <p class="text-xs text-slate-400">Kategori PA: {{ $filters['kategori_pa'] ?? 'Semua Kategori' }} · grafik Done per minggu {{ $monitoring['weekly']['month_label'] }}</p>
             </div>
             <span class="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">Total {{ number_format($total) }} PA</span>
         </div>
@@ -117,7 +116,6 @@
             <div class="rounded-2xl border border-slate-200 p-4">
                 <div class="mb-4 flex items-center justify-between gap-3">
                     <h4 class="text-sm font-bold text-slate-800">Done per Minggu</h4>
-                    <span class="text-xs font-semibold text-slate-400">Week 1 = tanggal 1–7, Week 2 = 8–14, dan seterusnya</span>
                 </div>
                 <div class="flex h-64 items-end gap-3 border-b border-slate-200 px-2 pt-6 sm:gap-6">
                     @foreach($monitoring['weekly']['weeks'] as $week)
