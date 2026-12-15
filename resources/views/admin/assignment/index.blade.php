@@ -84,7 +84,7 @@
 				<div class="mb-4 flex items-center justify-between">
 					<div>
 						<h3 class="text-lg font-bold text-slate-900">Petugas</h3>
-						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis.</p>
+						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis. Salin pesan WhatsApp hanya berisi PA dari File Batch terbaru.</p>
 					</div>
 				</div>
 				<div class="space-y-3">

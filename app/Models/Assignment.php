@@ -11,7 +11,7 @@ class Assignment extends Model
     use HasFactory;
 
     protected $fillable = [
-        'pa_id', 'officer_id', 'assign_date', 'assigned_by', 'source', 'released_at',
+        'pa_id', 'officer_id', 'assign_date', 'assigned_by', 'source', 'batch_key', 'released_at',
     ];
 
     protected $casts = [

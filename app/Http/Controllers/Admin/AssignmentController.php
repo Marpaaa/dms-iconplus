@@ -15,6 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -34,8 +35,25 @@ class AssignmentController extends Controller
 
         if ($selectedKantorPerwakilan) {
             $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
+            // Salin pesan WhatsApp hanya berisi PA dari File Batch
+            // terbaru di KP ini, bukan semua PA lama petugas.
+            $latestBatchKey = Assignment::query()
+                ->whereNotNull('batch_key')
+                ->whereHas('paOrder', function ($query) use ($selectedKantorPerwakilan, $regionIds) {
+                    $query->where(function ($query) use ($selectedKantorPerwakilan, $regionIds) {
+                        $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id);
+                        if ($regionIds !== []) {
+                            $query->orWhere(function ($query) use ($regionIds) {
+                                $query->whereNull('kantor_perwakilan_id')
+                                    ->whereIn('region_id', $regionIds);
+                            });
+                        }
+                    });
+                })
+                ->orderByDesc('id')
+                ->value('batch_key');
             $officers = Officer::query()
-                ->with(['currentPaOrders' => function ($query) use ($selectedKantorPerwakilan, $regionIds) {
+                ->with(['currentPaOrders' => function ($query) use ($selectedKantorPerwakilan, $regionIds, $latestBatchKey) {
                     $query->where(function ($query) use ($selectedKantorPerwakilan, $regionIds) {
                         $query->where('kantor_perwakilan_id', $selectedKantorPerwakilan->id);
                         if ($regionIds !== []) {
@@ -45,6 +63,18 @@ class AssignmentController extends Controller
                             });
                         }
                     })
+                        ->when(
+                            $latestBatchKey,
+                            fn ($query) => $query->whereExists(function ($sub) use ($latestBatchKey) {
+                                $sub->select(DB::raw(1))
+                                    ->from('assignments')
+                                    ->whereColumn('assignments.pa_id', 'pa_orders.id')
+                                    ->whereColumn('assignments.officer_id', 'pa_orders.current_officer_id')
+                                    ->where('assignments.batch_key', $latestBatchKey)
+                                    ->whereNull('assignments.released_at');
+                            }),
+                            fn ($query) => $query->whereRaw('1 = 0')
+                        )
                         ->whereIn('current_status', [
                             PaOrder::STATUS_ASSIGNED,
                             PaOrder::STATUS_ON_PROGRESS,
@@ -295,6 +325,7 @@ class AssignmentController extends Controller
         session(['assignment_batch' => [
             'kantor_perwakilan_id' => $office->id,
             'pa_ids' => $paIds,
+            'file_pa_ids' => $paIds,
             'skipped' => $skipped,
             'created_count' => $createdCount,
         ]]);
@@ -366,6 +397,7 @@ class AssignmentController extends Controller
         session(['assignment_batch' => [
             'kantor_perwakilan_id' => $office->id,
             'pa_ids' => $paIds,
+            'file_pa_ids' => $replaced ? [] : array_values(array_unique(array_map('intval', (array) ($batch['file_pa_ids'] ?? [])))),
             'skipped' => $skipped,
             'created_count' => $replaced ? 0 : (int) ($batch['created_count'] ?? 0),
         ]]);
@@ -422,7 +454,11 @@ class AssignmentController extends Controller
             ]);
         }
 
-        $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids']));
+        $filePaIds = array_values(array_intersect(
+            array_map('intval', (array) $batch['pa_ids']),
+            array_map('intval', (array) ($batch['file_pa_ids'] ?? []))
+        ));
+        $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids'], $filePaIds));
         session()->forget('assignment_batch');
 
         // Satu reminder per petugas berisi daftar detail semua PA yang
@@ -446,8 +482,9 @@ class AssignmentController extends Controller
         return back()->with('status', $message);
     }
 
-    private function runBatchGenerate(Collection $officers, array $paIds): array
+    private function runBatchGenerate(Collection $officers, array $paIds, array $filePaIds = []): array
     {
+        $batchKey = $filePaIds !== [] ? (string) Str::uuid() : null;
         $candidates = PaOrder::query()
             ->whereIn('id', $paIds)
             ->where('current_status', PaOrder::STATUS_UNASSIGNED)
@@ -463,9 +500,12 @@ class AssignmentController extends Controller
         foreach ($candidates as $pa) {
             $officerId = $officerIds[$officerIndex % $officerIds->count()];
             $officerIndex++;
-            $this->assignOnePa($pa, $officerId);
+            $fromFile = in_array((int) $pa->id, $filePaIds, true);
+            $this->assignOnePa($pa, $officerId, $fromFile ? $batchKey : null);
             $officerCounts[$officerId] = ($officerCounts[$officerId] ?? 0) + 1;
-            $officerPaOrders[$officerId][] = $pa;
+            if ($fromFile) {
+                $officerPaOrders[$officerId][] = $pa;
+            }
             $totalAssigned++;
         }
 
@@ -557,7 +597,7 @@ class AssignmentController extends Controller
         return $batchRows;
     }
 
-    private function assignOnePa(PaOrder $pa, int $officerId): void
+    private function assignOnePa(PaOrder $pa, int $officerId, ?string $batchKey = null): void
     {
         // Simpan ke assignments, ubah status, catat status_logs
         $pa->update([
@@ -572,6 +612,7 @@ class AssignmentController extends Controller
             'assign_date' => now()->toDateString(),
             'assigned_by' => auth()->id(),
             'source' => 'manual',
+            'batch_key' => $batchKey,
         ]);
 
         $pa->statusLogs()->create([
