@@ -864,7 +864,7 @@ class DashboardController extends Controller
             ['Anomali', number_format($monitoring['status']['anomali']['count']), $monitoring['status']['anomali']['percentage'] . '%'],
             [],
             ['Done per minggu (' . $monitoring['weekly']['month_label'] . ')', 'Jumlah'],
-            ...collect($monitoring['weekly']['weeks'])->map(fn ($week) => [$week['label'] . ' (' . $week['range'] . ')', number_format($week['count'])])->all(),
+            ...collect($monitoring['weekly']['weeks'])->map(fn ($week) => [$week['label'] . ' (' . $week['range'] . ')', $week['count']])->all(),
             ['Total Keseluruhan', number_format($monitoring['weekly']['total'])],
             [],
             ['Detail Done per bulan PA', 'Total PA'],
@@ -877,15 +877,62 @@ class DashboardController extends Controller
             ...collect($monitoring['detail_kendala'])->map(fn ($row) => [$row['label'], number_format($row['count'])])->all(),
         ];
 
-        return response()->streamDownload(function () use ($rows) {
-            $handle = fopen('php://output', 'w');
-            fwrite($handle, "\xEF\xBB\xBF");
-            foreach ($rows as $row) {
-                fputcsv($handle, $row, ';');
+        $spreadsheet = new Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Monitoring');
+        $sheet->fromArray($rows, null, 'A1');
+        $sheet->getColumnDimension('A')->setWidth(48);
+        $sheet->getColumnDimension('B')->setWidth(22);
+        $sheet->getColumnDimension('C')->setWidth(16);
+        $sheet->getStyle('A1:C1')->getFont()->setBold(true)->setSize(14);
+        $sheet->freezePane('A2');
+
+        $weekStart = null;
+        foreach ($rows as $index => $row) {
+            if (isset($row[0]) && str_starts_with((string) $row[0], 'Week 1 ')) {
+                $weekStart = $index + 1;
+                break;
             }
-            fclose($handle);
-        }, 'ringkasan-dashboard-' . now()->format('Y-m-d') . '.csv', [
-            'Content-Type' => 'text/csv; charset=UTF-8',
+        }
+        if ($weekStart !== null) {
+            $weekEnd = $weekStart + 4;
+            $values = new \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues(
+                'Number',
+                "'Monitoring'!$B$" . $weekStart . ":$B$" . $weekEnd,
+                null,
+                5
+            );
+            $categories = new \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues(
+                'String',
+                "'Monitoring'!$A$" . $weekStart . ":$A$" . $weekEnd,
+                null,
+                5
+            );
+            $series = new \PhpOffice\PhpSpreadsheet\Chart\DataSeries(
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeries::TYPE_BARCHART,
+                \PhpOffice\PhpSpreadsheet\Chart\DataSeries::GROUPING_CLUSTERED,
+                [0],
+                [new \PhpOffice\PhpSpreadsheet\Chart\SeriesLabel(new \PhpOffice\PhpSpreadsheet\Chart\DataSeriesValues('String', null, null, 1, ['Done']))],
+                [$categories],
+                [$values]
+            );
+            $series->setPlotDirection(\PhpOffice\PhpSpreadsheet\Chart\DataSeries::DIRECTION_COL);
+            $chart = new \PhpOffice\PhpSpreadsheet\Chart\Chart(
+                'done-per-minggu',
+                new \PhpOffice\PhpSpreadsheet\Chart\Title('Done per Minggu ' . $monitoring['weekly']['month_label']),
+                new \PhpOffice\PhpSpreadsheet\Chart\Legend(\PhpOffice\PhpSpreadsheet\Chart\Legend::POSITION_BOTTOM, null, false),
+                new \PhpOffice\PhpSpreadsheet\Chart\PlotArea(null, [$series])
+            );
+            $chart->setTopLeftPosition('E1');
+            $chart->setBottomRightPosition('N24');
+            $sheet->addChart($chart);
+        }
+
+        return response()->streamDownload(function () use ($spreadsheet) {
+            (new Xlsx($spreadsheet))->save('php://output');
+            $spreadsheet->disconnectWorksheets();
+        }, 'ringkasan-dashboard-' . now()->format('Y-m-d') . '.xlsx', [
+            'Content-Type' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
         ]);
     }
 
