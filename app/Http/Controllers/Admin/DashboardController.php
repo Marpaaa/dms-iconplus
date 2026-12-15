@@ -289,7 +289,7 @@ class DashboardController extends Controller
         $anomaliQuery = fn () => $this->filteredPaOrders($filters)
             ->where('current_status', PaOrder::STATUS_KENDALA)
             ->where(fn (Builder $query) => $query->whereNull('kendala_reason_id')
-                ->orWhereHas('kendalaReason', fn ($reason) => $reason->whereIn('label', PaOrder::ANOMALI_KENDALA_LABELS)));
+                ->orWhereHas('kendalaReason', fn ($reason) => $reason->where('kategori', 'Anomali')));
         $anomali = $anomaliQuery()->count();
         $onProgress = max(0, $total - $done - $anomali);
         $percentage = fn ($count) => $total > 0 ? round($count / $total * 100, 2) : 0;

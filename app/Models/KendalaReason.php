@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class KendalaReason extends Model
 {
-    protected $fillable = ['label', 'is_active'];
+    protected $fillable = ['label', 'kategori', 'is_active'];
 
     protected $casts = [
         'is_active' => 'boolean',

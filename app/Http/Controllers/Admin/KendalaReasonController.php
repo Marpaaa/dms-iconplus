@@ -23,6 +23,7 @@ class KendalaReasonController extends Controller
 
         $data = $request->validate([
             'label' => ['required', 'string', 'max:150', 'unique:kendala_reasons,label'],
+            'kategori' => ['required', 'string', 'in:Kendala,Anomali'],
         ]);
 
         KendalaReason::create($data + ['is_active' => true]);
@@ -35,7 +36,8 @@ class KendalaReasonController extends Controller
         $this->authorize('manageKendalaReasons');
 
         $data = $request->validate([
-            'label' => ['required', 'string', 'max:150', 'unique:kendala_reasons,label,' . $kendalaReason->id],
+            'label' => ['sometimes', 'required', 'string', 'max:150', 'unique:kendala_reasons,label,' . $kendalaReason->id],
+            'kategori' => ['sometimes', 'required', 'string', 'in:Kendala,Anomali'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 

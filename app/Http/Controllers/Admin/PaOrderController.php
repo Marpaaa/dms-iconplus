@@ -46,7 +46,7 @@ class PaOrderController extends Controller
 
         $anomali = fn ($query) => $query->where('current_status', PaOrder::STATUS_KENDALA)
             ->where(fn ($query) => $query->whereNull('kendala_reason_id')
-                ->orWhereHas('kendalaReason', fn ($reason) => $reason->whereIn('label', PaOrder::ANOMALI_KENDALA_LABELS)));
+                ->orWhereHas('kendalaReason', fn ($reason) => $reason->where('kategori', 'Anomali')));
         $counts = [
             'total' => (clone $query)->count(),
             'anomali' => $anomali(clone $query)->count(),
@@ -61,7 +61,7 @@ class PaOrderController extends Controller
                     'DETAIL_ON_PROGRESS' => $query->where('current_status', PaOrder::STATUS_ON_PROGRESS),
                     'ON_PROGRESS' => $query->where('current_status', '!=', PaOrder::STATUS_DONE)
                         ->where(fn ($query) => $query->where('current_status', '!=', PaOrder::STATUS_KENDALA)
-                            ->orWhereHas('kendalaReason', fn ($reason) => $reason->whereNotIn('label', PaOrder::ANOMALI_KENDALA_LABELS))),
+                            ->orWhereHas('kendalaReason', fn ($reason) => $reason->where('kategori', '!=', 'Anomali'))),
                     default => $query->where('current_status', $request->input('status')),
                 };
             })

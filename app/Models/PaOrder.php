@@ -102,7 +102,7 @@ class PaOrder extends Model
 
         if ($this->current_status === self::STATUS_KENDALA
             && ($this->kendala_reason_id === null
-                || in_array($this->kendalaReason?->label, self::ANOMALI_KENDALA_LABELS, true))) {
+                || $this->kendalaReason?->kategori === 'Anomali')) {
             return 'Anomali';
         }
 
