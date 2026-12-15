@@ -164,6 +164,19 @@ document.addEventListener('DOMContentLoaded', () => {
 			}
 
 			form.dataset.submitting = 'true';
+
+			// Tombol submit yang diklik (mis. decision=approve/reject di QC)
+			// tidak ikut terkirim kalau langsung di-disable, jadi nilainya
+			// disalin dulu ke hidden input sebelum tombol dikunci.
+			const submitter = event.submitter;
+			if (submitter?.name) {
+				const hidden = document.createElement('input');
+				hidden.type = 'hidden';
+				hidden.name = submitter.name;
+				hidden.value = submitter.value;
+				form.appendChild(hidden);
+			}
+
 			form.querySelectorAll('button[type="submit"], input[type="submit"]').forEach((button) => {
 				button.disabled = true;
 			});

@@ -2,18 +2,18 @@
 
 @php
     $active = 'dashboard';
-    $title = 'Control Tower — PLN ICON PLUS';
+    $title = 'Dashboard — PLN ICON PLUS';
     $subtitle = 'Monitoring operasional & tracking SLA penarikan perangkat ONT';
 @endphp
 
-@section('title', 'Control Tower')
+@section('title', 'Dashboard')
 
 @section('content')
     <div class="mb-6 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
             <span class="page-kicker">
                 <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-                Control Tower
+                Dashboard
             </span>
             <h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Ringkasan Hari Ini</h2>
             <p class="mt-1 text-sm text-slate-500">{{ now()->translatedFormat('l, d F Y') }}</p>

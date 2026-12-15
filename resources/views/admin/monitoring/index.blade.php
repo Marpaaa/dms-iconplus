@@ -4,7 +4,7 @@
 <div class="space-y-5">
     <div class="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-            <span class="page-kicker">Control Tower</span>
+            <span class="page-kicker">Dashboard</span>
             <h1 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Monitoring &amp; Operasional</h1>
             <p class="mt-1 text-sm text-slate-500">Ringkasan status PA, pembayaran, dan aktivitas terbaru.</p>
         </div>

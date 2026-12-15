@@ -639,7 +639,7 @@ class DashboardController extends Controller
     }
 
     /**
-     * Ekspor ringkasan Control Tower sesuai kartu dan funnel yang tampil.
+     * Ekspor ringkasan Dashboard sesuai kartu dan funnel yang tampil.
      */
     public function export(Request $request)
     {
@@ -734,7 +734,7 @@ class DashboardController extends Controller
             ? KantorPerwakilan::find($filters['kantor_perwakilan_id'])
             : null;
         $rows = [
-            ['Ringkasan Control Tower', now()->translatedFormat('l, d F Y')],
+            ['Ringkasan Dashboard', now()->translatedFormat('l, d F Y')],
             ['KP', $kp ? $kp->kode . ' · ' . $kp->nama : 'Semua KP'],
             ['Tanggal PA dari', $filters['from_date'] ?? ''],
             ['Tanggal PA sampai', $filters['to_date'] ?? ''],
@@ -773,7 +773,7 @@ class DashboardController extends Controller
                 fputcsv($handle, $row, ';');
             }
             fclose($handle);
-        }, 'ringkasan-control-tower-' . now()->format('Y-m-d') . '.csv', [
+        }, 'ringkasan-dashboard-' . now()->format('Y-m-d') . '.csv', [
             'Content-Type' => 'text/csv; charset=UTF-8',
         ]);
     }

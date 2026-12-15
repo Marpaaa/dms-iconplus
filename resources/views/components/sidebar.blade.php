@@ -9,7 +9,7 @@
     // tetap bisa dilipat.
     $navGroups = [
         ['title' => 'Operasional', 'items' => [
-            ['key' => 'dashboard', 'label' => 'Control Tower', 'route' => 'dashboard', 'icon' => 'tower'],
+            ['key' => 'dashboard', 'label' => 'Dashboard', 'route' => 'dashboard', 'icon' => 'chart'],
             ['key' => 'map', 'label' => 'Peta Wilayah', 'route' => 'admin.map.index', 'icon' => 'location'],
             ['key' => 'assignment', 'label' => 'Auto-Assignment', 'route' => 'admin.assignments.index', 'icon' => 'shuffle'],
             ['key' => 'qc', 'label' => 'QC PA', 'route' => 'admin.qc.index', 'icon' => 'check'],
@@ -64,13 +64,6 @@
         </button>
     </div>
 
-    <div x-show="! sidebarCollapsed" x-cloak class="px-5 pt-5">
-        <span class="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-medium text-teal-100 ring-1 ring-white/10">
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-            NOC Operation
-        </span>
-    </div>
-
     <nav class="no-scrollbar mt-5 min-h-0 flex-1 space-y-1 overflow-y-auto px-3">
         @foreach ($navGroups as $group)
             <div x-data="{ open: true }" class="{{ $loop->first ? '' : 'mt-5' }}">
@@ -114,12 +107,5 @@
         @endforeach
     </nav>
 
-    <div class="border-t border-slate-100/10 p-4">
-        <div x-show="! sidebarCollapsed" x-cloak class="flex items-center gap-2 rounded-xl bg-white/8 px-3 py-2 text-[11px] text-slate-200 ring-1 ring-white/10">
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-400"></span>
-            Tersambung ke database
-        </div>
-        <span x-show="sidebarCollapsed" x-cloak title="Tersambung ke database" class="mx-auto block h-2 w-2 rounded-full bg-emerald-400"></span>
-    </div>
 </aside>
 

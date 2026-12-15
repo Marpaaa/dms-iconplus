@@ -15,7 +15,7 @@
             <p class="text-sm text-slate-500">Monitoring sebaran operasional per area kerja untuk memudahkan assignment dan kontrol tugas.</p>
         </div>
         <a href="{{ route('dashboard') }}" class="inline-flex items-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50">
-            Kembali ke Control Tower
+            Kembali ke Dashboard
         </a>
     </div>
 
