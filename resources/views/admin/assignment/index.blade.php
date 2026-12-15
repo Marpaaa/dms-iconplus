@@ -163,7 +163,7 @@
 				<div class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
 					<label class="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
 						<input type="checkbox" id="select-all-unassigned" class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
-						Pilih semua yang tampil ({{ $unassignedPas->count() }} PA)
+						Pilih semua halaman ini ({{ $unassignedPas->count() }} PA)
 					</label>
 					<span id="selected-unassigned-count" class="text-xs font-semibold text-slate-500">0 terpilih</span>
 				</div>
@@ -181,20 +181,27 @@
 						</div>
 					@endforeach
 				</div>
-				@if ($unassignedTotal > $unassignedPas->count())
-					<p class="mt-3 text-xs text-slate-400">Menampilkan {{ $unassignedPas->count() }} dari {{ $unassignedTotal }} PA.</p>
-				@endif
+				<div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+					<p class="text-xs text-slate-400">Halaman {{ $unassignedPas->currentPage() }} dari {{ $unassignedPas->lastPage() }} · menampilkan {{ $unassignedPas->firstItem() }}–{{ $unassignedPas->lastItem() }} dari {{ number_format($unassignedTotal) }} PA. Pilihan tetap tersimpan saat pindah halaman.</p>
+					<div class="flex items-center gap-2">
+						@if ($unassignedPas->onFirstPage())
+							<span class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-300">Sebelumnya</span>
+						@else
+							<a href="{{ $unassignedPas->previousPageUrl() }}" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Sebelumnya</a>
+						@endif
+						<span class="text-xs font-bold text-slate-600">{{ $unassignedPas->currentPage() }} / {{ $unassignedPas->lastPage() }}</span>
+						@if ($unassignedPas->hasMorePages())
+							<a href="{{ $unassignedPas->nextPageUrl() }}" class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Berikutnya</a>
+						@else
+							<span class="rounded-xl border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-300">Berikutnya</span>
+						@endif
+					</div>
+				</div>
 				<form id="add-to-batch-form" method="POST" action="{{ route('admin.assignments.add-to-batch') }}" class="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-200 bg-sky-50 p-4">
 					@csrf
 					<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
 					<input type="hidden" name="q" value="{{ $search }}">
-					<div class="space-y-2">
-						<p class="text-sm text-sky-800">PA yang dicentang akan masuk ke batch dan siap dibagikan saat Generate Tugas.</p>
-						<label class="flex cursor-pointer items-center gap-2 text-sm font-bold text-sky-900">
-							<input type="checkbox" name="select_all_filtered" value="1" class="h-4 w-4 rounded border-sky-300 text-sky-600 focus:ring-sky-500">
-							Pilih semua hasil pencarian ({{ number_format($unassignedTotal) }} PA)
-						</label>
-					</div>
+					<p class="text-sm text-sky-800">PA yang dicentang dari semua halaman akan masuk ke batch dan siap dibagikan saat Generate Tugas. Satu halaman berisi 20 PA.</p>
 					<button class="rounded-xl bg-sky-600 px-4 py-2.5 text-sm font-semibold text-white shadow-lg shadow-sky-600/20 hover:bg-sky-700">Tambah ke Batch</button>
 				</form>
 			@endif
@@ -222,21 +229,48 @@
 		const selectAllUnassigned = document.getElementById('select-all-unassigned');
 		const unassignedCheckboxes = Array.from(document.querySelectorAll('.unassigned-pa-checkbox'));
 		const selectedUnassignedCount = document.getElementById('selected-unassigned-count');
+		const addToBatchForm = document.getElementById('add-to-batch-form');
+		const selectionParams = new URLSearchParams(window.location.search);
+		const selectionKey = 'assignment-selected-' + (selectionParams.get('kantor_perwakilan_id') || '') + '-' + (selectionParams.get('q') || '');
+		let selectedUnassignedIds = new Set(JSON.parse(sessionStorage.getItem(selectionKey) || '[]').map(String));
+		unassignedCheckboxes.forEach((checkbox) => checkbox.checked = selectedUnassignedIds.has(String(checkbox.value)));
 		const updateSelectedUnassigned = () => {
-			const selected = unassignedCheckboxes.filter((checkbox) => checkbox.checked).length;
+			sessionStorage.setItem(selectionKey, JSON.stringify(Array.from(selectedUnassignedIds)));
+			const selectedOnPage = unassignedCheckboxes.filter((checkbox) => checkbox.checked).length;
 			if (selectedUnassignedCount) {
-				selectedUnassignedCount.textContent = selected + ' terpilih';
+				selectedUnassignedCount.textContent = selectedUnassignedIds.size + ' terpilih';
 			}
 			if (selectAllUnassigned) {
-				selectAllUnassigned.checked = unassignedCheckboxes.length > 0 && selected === unassignedCheckboxes.length;
-				selectAllUnassigned.indeterminate = selected > 0 && selected < unassignedCheckboxes.length;
+				selectAllUnassigned.checked = unassignedCheckboxes.length > 0 && selectedOnPage === unassignedCheckboxes.length;
+				selectAllUnassigned.indeterminate = selectedOnPage > 0 && selectedOnPage < unassignedCheckboxes.length;
 			}
 		};
 		selectAllUnassigned?.addEventListener('change', () => {
-			unassignedCheckboxes.forEach((checkbox) => checkbox.checked = selectAllUnassigned.checked);
+			unassignedCheckboxes.forEach((checkbox) => {
+				checkbox.checked = selectAllUnassigned.checked;
+				if (checkbox.checked) selectedUnassignedIds.add(String(checkbox.value));
+				else selectedUnassignedIds.delete(String(checkbox.value));
+			});
 			updateSelectedUnassigned();
 		});
-		unassignedCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', updateSelectedUnassigned));
+		unassignedCheckboxes.forEach((checkbox) => checkbox.addEventListener('change', () => {
+			if (checkbox.checked) selectedUnassignedIds.add(String(checkbox.value));
+			else selectedUnassignedIds.delete(String(checkbox.value));
+			updateSelectedUnassigned();
+		}));
+		addToBatchForm?.addEventListener('submit', () => {
+			const onPage = new Set(unassignedCheckboxes.map((checkbox) => String(checkbox.value)));
+			selectedUnassignedIds.forEach((id) => {
+				if (!onPage.has(id)) {
+					const input = document.createElement('input');
+					input.type = 'hidden';
+					input.name = 'pa_ids[]';
+					input.value = id;
+					addToBatchForm.appendChild(input);
+				}
+			});
+			sessionStorage.removeItem(selectionKey);
+		});
 		updateSelectedUnassigned();
 
 		document.querySelectorAll('[data-copy-message]').forEach((button) => {

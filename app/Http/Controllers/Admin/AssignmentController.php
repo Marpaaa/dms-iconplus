@@ -122,8 +122,10 @@ class AssignmentController extends Controller
             $unassignedQuery = $this->unassignedQuery($selectedKantorPerwakilan, $batchPaIds);
             $this->applyUnassignedSearch($unassignedQuery, $search);
 
-            $unassignedTotal = (clone $unassignedQuery)->count();
-            $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')->limit(100)->get();
+            $unassignedPas = $unassignedQuery->orderBy('pa_date')->orderBy('pa_number')
+                ->paginate(20)
+                ->withQueryString();
+            $unassignedTotal = $unassignedPas->total();
         }
 
         return view('admin.assignment.index', compact(

@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 
 @php
-	$active = 'dashboard';
+	$active = 'kendala-reasons';
 	$title = 'Alasan Kendala';
 	$subtitle = 'Kontrol kode alasan hambatan aktif dan nonaktif';
 @endphp

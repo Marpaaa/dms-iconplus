@@ -14,6 +14,7 @@
             ['key' => 'assignment', 'label' => 'Auto-Assignment', 'route' => 'admin.assignments.index', 'icon' => 'shuffle'],
             ['key' => 'qc', 'label' => 'QC PA', 'route' => 'admin.qc.index', 'icon' => 'check'],
             ['key' => 'qc-reasons', 'label' => 'Alasan Tolak QC', 'route' => 'admin.qc-reject-reasons.index', 'icon' => 'alert'],
+            ['key' => 'kendala-reasons', 'label' => 'Alasan Kendala', 'route' => 'admin.kendala-reasons.index', 'icon' => 'alert'],
             ['key' => 'bast', 'label' => 'BAST', 'route' => 'admin.bast.index', 'icon' => 'document'],
             ['key' => 'payments', 'label' => 'Pembayaran', 'route' => 'admin.payments.index', 'icon' => 'money'],
             ['key' => 'monitoring', 'label' => 'Monitoring', 'route' => 'admin.monitoring.index', 'icon' => 'chart'],
