@@ -15,10 +15,10 @@ class SlaSetting extends Model
     public static function current(): self
     {
         return static::query()->firstOrCreate([], [
-            'sla_days' => 14,
+            'sla_days' => 7,
             'aging_green_max' => 2,
             'aging_yellow_max' => 6,
-            'aging_orange_max' => 13,
+            'aging_orange_max' => 7,
             'bast_number_format' => '{sequence}/BAST/{kp_code}/{year}',
         ]);
     }

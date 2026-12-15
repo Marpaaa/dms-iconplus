@@ -22,10 +22,12 @@ class AgingReportController extends Controller
         $this->authorize('viewDashboard');
 
         $sla = SlaSetting::first() ?? new SlaSetting([
-            'sla_days' => 14, 'aging_green_max' => 2, 'aging_yellow_max' => 6, 'aging_orange_max' => 13,
+            'sla_days' => 7, 'aging_green_max' => 2, 'aging_yellow_max' => 6, 'aging_orange_max' => 7,
         ]);
 
-        $query = PaOrder::with(['region', 'currentOfficer'])
+        $query = PaOrder::with(['region', 'currentOfficer.user'])
+            ->whereNotNull('current_officer_id')
+            ->whereNotNull('assigned_date')
             ->whereNotIn('current_status', [PaOrder::STATUS_DONE]);
 
         if ($request->filled('region_id')) {
@@ -66,24 +68,28 @@ class AgingReportController extends Controller
         $this->authorize('exportReport');
 
         $sla = SlaSetting::first() ?? new SlaSetting([
-            'sla_days' => 14, 'aging_green_max' => 2, 'aging_yellow_max' => 6, 'aging_orange_max' => 13,
+            'sla_days' => 7, 'aging_green_max' => 2, 'aging_yellow_max' => 6, 'aging_orange_max' => 7,
         ]);
 
-        $rows = PaOrder::with(['region', 'currentOfficer'])
+        $rows = PaOrder::with(['region', 'currentOfficer.user'])
+            ->whereNotNull('current_officer_id')
+            ->whereNotNull('assigned_date')
             ->whereNotIn('current_status', [PaOrder::STATUS_DONE])
             ->get()
             ->sortByDesc('aging');
 
         $callback = function () use ($rows, $sla) {
             $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['PA Number', 'Nama Pelanggan', 'Wilayah', 'Petugas', 'Status', 'Aging (hari)', 'Prioritas']);
+            fputcsv($handle, ['No PA', 'ID Pelanggan', 'Nama Pelanggan', 'Wilayah', 'Petugas', 'Tanggal Ditugaskan', 'Status', 'Aging Petugas (hari)', 'Prioritas']);
 
             foreach ($rows as $pa) {
                 fputcsv($handle, [
                     $pa->pa_number,
+                    $pa->customer_id,
                     $pa->customer_name,
-                    $pa->region?->kabupaten_kota,
-                    $pa->currentOfficer?->name,
+                    $pa->wilayah_display,
+                    $pa->currentOfficer?->user?->name ?? $pa->currentOfficer?->name,
+                    $pa->assigned_date?->format('Y-m-d'),
                     $pa->current_status,
                     $pa->aging,
                     $this->priorityFor($pa->aging, $sla),

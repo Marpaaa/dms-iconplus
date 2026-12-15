@@ -3,7 +3,7 @@
 @php
 	$active = 'dashboard';
 	$title = 'Laporan Aging & SLA';
-	$subtitle = 'Prioritas PA yang belum selesai';
+	$subtitle = 'Aging petugas sejak PA ditugaskan; batas 7 hari';
 	$priorityCounts = ['Normal' => 0, 'Perlu perhatian' => 0, 'Tinggi' => 0, 'Kritis (Over SLA)' => 0];
 	$maxAging = 0;
 
@@ -24,7 +24,7 @@
 			<div>
 				<span class="page-kicker">Aging &amp; SLA</span>
 				<h2 class="mt-3 text-2xl font-extrabold tracking-tight text-slate-900">Daftar Aging PA</h2>
-				<p class="mt-1 text-sm text-slate-500">Threshold SLA aktif: {{ $sla->sla_days }} hari, {{ $sla->aging_green_max }} / {{ $sla->aging_yellow_max }} / {{ $sla->aging_orange_max }}</p>
+				<p class="mt-1 text-sm text-slate-500">Dihitung sejak tanggal ditugaskan ke petugas. Batas aging: {{ $sla->sla_days }} hari</p>
 			</div>
 
 			@can('exportReport')
@@ -62,6 +62,7 @@
 							<th class="px-5 py-3 font-medium">ID Pelanggan</th>
 							<th class="px-5 py-3 font-medium">Wilayah</th>
 							<th class="px-5 py-3 font-medium">Petugas</th>
+							<th class="px-5 py-3 font-medium">Ditugaskan</th>
 							<th class="px-5 py-3 font-medium">Aging</th>
 							<th class="px-5 py-3 font-medium">Status</th>
 							<th class="px-5 py-3 font-medium">Prioritas</th>
@@ -74,8 +75,9 @@
 								<td class="px-5 py-4 font-semibold text-slate-800">{{ $pa->pa_number }}</td>
 								<td class="px-5 py-4 text-slate-500">{{ $pa->customer_id ?? '-' }}</td>
 								<td class="px-5 py-4 text-slate-500">{{ $pa->wilayah_display ?? '-' }}</td>
-								<td class="px-5 py-4 text-slate-500">{{ $pa->currentOfficer?->name ?? 'Belum ditugaskan' }}</td>
-								<td class="px-5 py-4 font-semibold text-slate-700">{{ $row['aging'] }} hari</td>
+								<td class="px-5 py-4 text-slate-500">{{ $pa->currentOfficer?->user?->name ?? $pa->currentOfficer?->name ?? '-' }}</td>
+								<td class="px-5 py-4 text-slate-500">{{ $pa->assigned_date?->format('d M Y') ?? '-' }}</td>
+							<td class="px-5 py-4 font-semibold text-slate-700">{{ $row['aging'] }} hari</td>
 								<td class="px-5 py-4"><x-badge-status :status="$pa->current_status" /></td>
 								<td class="px-5 py-4">
 									@php
@@ -92,7 +94,7 @@
 							</tr>
 						@empty
 							<tr>
-								<td colspan="7" class="px-5 py-10 text-center text-sm text-slate-400">Tidak ada PA yang masuk daftar aging.</td>
+								<td colspan="8" class="px-5 py-10 text-center text-sm text-slate-400">Tidak ada PA yang masuk daftar aging.</td>
 							</tr>
 						@endforelse
 					</tbody>

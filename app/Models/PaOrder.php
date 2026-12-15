@@ -557,12 +557,18 @@ class PaOrder extends Model
         return $this->belongsTo(QcRejectReason::class, 'qc_reject_reason_id');
     }
 
-    // Aging dalam hari: dari pa_date sampai hari ini, atau sampai completed_at bila sudah DONE
+    // Aging petugas: lama PA dipegang petugas sekarang, dihitung dari
+    // assigned_date (bukan pa_date). PA belum ditugaskan aging-nya 0 dan
+    // tidak dimasukkan ke Laporan Aging.
     public function getAgingAttribute(): int
     {
+        if (! $this->current_officer_id || ! $this->assigned_date) {
+            return 0;
+        }
+
         $end = $this->completed_at ?? now();
 
-        return (int) $this->pa_date->diffInDays($end);
+        return max(0, (int) $this->assigned_date->diffInDays($end));
     }
 
     // Perhitungan warna/prioritas aging (hijau/kuning/oranye/merah) sengaja

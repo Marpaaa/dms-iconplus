@@ -66,7 +66,7 @@ class DashboardController extends Controller
             })
             ->count();
 
-        $sla = SlaSetting::first() ?? new SlaSetting(['sla_days' => 14]);
+        $sla = SlaSetting::first() ?? new SlaSetting(['sla_days' => 7, 'aging_green_max' => 2, 'aging_yellow_max' => 6, 'aging_orange_max' => 7]);
 
         $regions = $this->filteredPaOrders($filters)
             ->leftJoin('regions', 'regions.id', '=', 'pa_orders.region_id')
@@ -99,7 +99,9 @@ class DashboardController extends Controller
             ->get();
 
         $escalations = $this->filteredPaOrders($filters)
-            ->with(['region', 'currentOfficer'])
+            ->with(['region', 'currentOfficer.user'])
+            ->whereNotNull('current_officer_id')
+            ->whereNotNull('assigned_date')
             ->whereNotIn('current_status', $doneStatuses)
             ->get()
             ->sortByDesc('aging')
@@ -111,8 +113,9 @@ class DashboardController extends Controller
             ]);
 
         $overSla = $this->filteredPaOrders($filters)
+            ->whereNotNull('current_officer_id')
             ->whereNotIn('current_status', $doneStatuses)
-            ->whereDate('pa_date', '<=', now()->subDays($sla->sla_days))
+            ->whereDate('assigned_date', '<', now()->subDays($sla->sla_days)->toDateString())
             ->count();
 
         $total = array_sum($statusCounts->toArray());
@@ -669,10 +672,11 @@ class DashboardController extends Controller
         $onProgress = $statusCounts[PaOrder::STATUS_ON_PROGRESS] ?? 0;
         $kendala = $statusCounts[PaOrder::STATUS_KENDALA] ?? 0;
         $percentage = fn ($count) => $total > 0 ? round($count / $total * 100, 1) : 0;
-        $sla = SlaSetting::first() ?? new SlaSetting(['sla_days' => 14]);
+        $sla = SlaSetting::first() ?? new SlaSetting(['sla_days' => 7, 'aging_green_max' => 2, 'aging_yellow_max' => 6, 'aging_orange_max' => 7]);
         $overSla = $this->filteredPaOrders($filters)
+            ->whereNotNull('current_officer_id')
             ->whereNotIn('current_status', $doneStatuses)
-            ->whereDate('pa_date', '<=', now()->subDays($sla->sla_days))
+            ->whereDate('assigned_date', '<', now()->subDays($sla->sla_days)->toDateString())
             ->count();
         $pendingQc = $this->filteredPaOrders($filters)
             ->where(function (Builder $query) {
