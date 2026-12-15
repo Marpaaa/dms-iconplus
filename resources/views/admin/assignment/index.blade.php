@@ -74,7 +74,7 @@
 				<div class="mb-4 flex items-center justify-between">
 					<div>
 						<h3 class="text-lg font-bold text-slate-900">Petugas</h3>
-						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis. Salin reminder hanya berisi PA dari File Batch terbaru yang sudah di-Generate; sebelum Generate, isinya masih batch terakhir sebelumnya.</p>
+						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis. Salin reminder hanya berisi PA dari batch terakhir yang sudah di-Generate; sebelum Generate, isinya masih batch terakhir sebelumnya.</p>
 					</div>
 				</div>
 				<div class="space-y-3">

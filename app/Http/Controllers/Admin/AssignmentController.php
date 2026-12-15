@@ -35,7 +35,7 @@ class AssignmentController extends Controller
 
         if ($selectedKantorPerwakilan) {
             $regionIds = $selectedKantorPerwakilan->regions()->pluck('regions.id')->all();
-            // Salin pesan WhatsApp hanya berisi PA dari File Batch
+            // Salin reminder hanya berisi PA dari batch Generate
             // terbaru di KP ini, bukan semua PA lama petugas.
             $latestBatchKey = Assignment::query()
                 ->whereNotNull('batch_key')
@@ -458,11 +458,7 @@ class AssignmentController extends Controller
             ]);
         }
 
-        $filePaIds = array_values(array_intersect(
-            array_map('intval', (array) $batch['pa_ids']),
-            array_map('intval', (array) ($batch['file_pa_ids'] ?? []))
-        ));
-        $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids'], $filePaIds));
+        $result = DB::transaction(fn () => $this->runBatchGenerate($officers, $batch['pa_ids']));
         session()->forget('assignment_batch');
 
         // Satu reminder per petugas berisi daftar detail semua PA yang
@@ -486,9 +482,11 @@ class AssignmentController extends Controller
         return back()->with('status', $message);
     }
 
-    private function runBatchGenerate(Collection $officers, array $paIds, array $filePaIds = []): array
+    private function runBatchGenerate(Collection $officers, array $paIds): array
     {
-        $batchKey = $filePaIds !== [] ? (string) Str::uuid() : null;
+        // Satu penanda untuk seluruh batch Generate terakhir, baik PA
+        // masuk lewat upload file maupun dicentang dari daftar.
+        $batchKey = (string) Str::uuid();
         $candidates = PaOrder::query()
             ->whereIn('id', $paIds)
             ->where('current_status', PaOrder::STATUS_UNASSIGNED)
@@ -504,12 +502,9 @@ class AssignmentController extends Controller
         foreach ($candidates as $pa) {
             $officerId = $officerIds[$officerIndex % $officerIds->count()];
             $officerIndex++;
-            $fromFile = in_array((int) $pa->id, $filePaIds, true);
-            $this->assignOnePa($pa, $officerId, $fromFile ? $batchKey : null);
+            $this->assignOnePa($pa, $officerId, $batchKey);
             $officerCounts[$officerId] = ($officerCounts[$officerId] ?? 0) + 1;
-            if ($fromFile) {
-                $officerPaOrders[$officerId][] = $pa;
-            }
+            $officerPaOrders[$officerId][] = $pa;
             $totalAssigned++;
         }
 
