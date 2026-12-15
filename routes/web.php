@@ -177,6 +177,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan', [TaskController::class, 'report'])->name('tasks.report');
         Route::get('/riwayat', [TaskController::class, 'history'])->name('tasks.history');
         Route::get('/profil', [TaskController::class, 'profile'])->name('profile');
+        Route::get('/notifikasi', [TaskController::class, 'notifications'])->name('notifications');
     });
 
 });

@@ -18,9 +18,13 @@
                     <img src="{{ asset('image/pln_iconplus.png') }}" alt="PLN ICON PLUS" class="max-h-10 max-w-full object-contain">
                 </a>
                 <div class="flex items-center gap-2">
-                    <button type="button" aria-label="Notifikasi" title="Notifikasi" class="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-100 bg-white text-slate-600 shadow-sm">
+                    @php($unreadNotifications = auth()->check() ? \App\Models\Notification::where('user_id', auth()->id())->where('channel', 'assignment')->whereNull('read_at')->count() : 0)
+                    <a href="{{ route('petugas.notifications') }}" aria-label="Notifikasi" title="Notifikasi" class="relative inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-100 bg-white text-slate-600 shadow-sm">
                         <x-dashboard-icon name="bell" class="h-5 w-5" />
-                    </button>
+                        @if ($unreadNotifications > 0)
+                            <span style="position:absolute;right:-4px;top:-4px;min-width:20px;height:20px" class="inline-flex items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-extrabold text-white">{{ $unreadNotifications > 99 ? '99+' : $unreadNotifications }}</span>
+                        @endif
+                    </a>
                     <form method="POST" action="{{ route('logout') }}">
                         @csrf
                         <button type="submit" aria-label="Keluar" title="Keluar" class="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-slate-200 bg-slate-100/80 text-slate-600 shadow-sm backdrop-blur hover:bg-slate-200">

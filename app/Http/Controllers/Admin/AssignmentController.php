@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\GenerateAssignmentRequest;
 use App\Models\Assignment;
 use App\Models\KantorPerwakilan;
+use App\Models\Notification;
 use App\Models\Officer;
 use App\Models\PaOrder;
 use App\Models\Region;
@@ -471,6 +472,17 @@ class AssignmentController extends Controller
             }
             $message = app(WhatsappReminderService::class)->buildPaListMessage($assignedPaOrders);
             app(WhatsappReminderService::class)->send($officer, $message, $office->nama, $assignedToOfficer);
+
+            // Notifikasi lonceng di aplikasi petugas.
+            if ($officer->user_id) {
+                Notification::create([
+                    'user_id' => $officer->user_id,
+                    'channel' => 'assignment',
+                    'message' => "Penugasan baru: {$assignedToOfficer} PA ditugaskan ke kamu di {$office->nama}. Ketuk untuk melihat tugas.",
+                    'sent_at' => now(),
+                    'status' => 'sent',
+                ]);
+            }
         }
 
         $message = "{$result['assigned']} PA berhasil dibagikan ke {$result['officers_count']} petugas di {$office->nama}.";

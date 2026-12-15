@@ -7,10 +7,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class Notification extends Model
 {
-    protected $fillable = ['user_id', 'channel', 'message', 'sent_at', 'status'];
+    protected $fillable = ['user_id', 'channel', 'message', 'sent_at', 'read_at', 'status'];
 
     protected $casts = [
         'sent_at' => 'datetime',
+        'read_at' => 'datetime',
     ];
 
     public function user(): BelongsTo

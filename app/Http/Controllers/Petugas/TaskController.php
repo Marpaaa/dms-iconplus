@@ -10,6 +10,7 @@ use App\Models\Officer;
 use App\Services\AddressQueryCleaner;
 use App\Services\RouteOrderingService;
 use App\Models\KendalaReason;
+use App\Models\Notification;
 use App\Models\PaOrder;
 use App\Services\AuditLogger;
 use App\Support\PaginationOptions;
@@ -806,5 +807,23 @@ class TaskController extends Controller
         $officer = $user->officer()->with(['kantorPerwakilan'])->first();
 
         return view('petugas.profile.index', compact('user', 'officer'));
+    }
+
+    public function notifications(Request $request)
+    {
+        $notifications = Notification::query()
+            ->where('user_id', $request->user()->id)
+            ->where('channel', 'assignment')
+            ->latest()
+            ->limit(50)
+            ->get();
+
+        Notification::query()
+            ->where('user_id', $request->user()->id)
+            ->where('channel', 'assignment')
+            ->whereNull('read_at')
+            ->update(['read_at' => now()]);
+
+        return view('petugas.notifikasi.index', compact('notifications'));
     }
 }
