@@ -343,3 +343,9 @@ nav[role="navigation"] [aria-disabled="true"] span {
         border-radius: 24px;
     }
 }
+
+
+@media (min-width: 1024px) {
+    .app-content { padding-left: 260px; }
+    .app-content.app-content-collapsed { padding-left: 5rem; }
+}

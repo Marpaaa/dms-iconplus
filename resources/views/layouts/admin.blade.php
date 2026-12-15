@@ -25,7 +25,7 @@
             </aside>
         </div>
 
-        <div class="flex min-w-0 flex-1 flex-col transition-[padding] duration-200" :class="sidebarCollapsed ? 'lg:pl-20' : 'lg:pl-[260px]'">
+        <div class="app-content flex min-w-0 flex-1 flex-col transition-[padding] duration-200" :class="sidebarCollapsed ? 'app-content-collapsed' : ''">
             <x-topbar :title="$title ?? null" :subtitle="$subtitle ?? null" />
 
             <main class="app-main flex-1 p-4 lg:p-7" data-reveal>
