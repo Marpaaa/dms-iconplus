@@ -57,6 +57,7 @@ class AgingReportController extends Controller
 
         return view('admin.laporan.aging', [
             'rows' => $pagedRows,
+            'allRows' => $rows,
             'sla' => $sla,
             'regions' => $regions,
             'perPage' => $perPage,
