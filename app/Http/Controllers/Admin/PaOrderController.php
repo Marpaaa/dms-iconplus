@@ -58,10 +58,11 @@ class PaOrderController extends Controller
                 match ($request->input('status')) {
                     'ANOMALI' => $anomali($query),
                     'DONE' => $query->where('current_status', PaOrder::STATUS_DONE),
+                    'DETAIL_ON_PROGRESS' => $query->where('current_status', PaOrder::STATUS_ON_PROGRESS),
                     'ON_PROGRESS' => $query->where('current_status', '!=', PaOrder::STATUS_DONE)
                         ->where(fn ($query) => $query->where('current_status', '!=', PaOrder::STATUS_KENDALA)
                             ->orWhereHas('kendalaReason', fn ($reason) => $reason->whereNotIn('label', PaOrder::ANOMALI_KENDALA_LABELS))),
-                    default => null,
+                    default => $query->where('current_status', $request->input('status')),
                 };
             })
             ->orderByDesc('pa_date')
@@ -71,6 +72,19 @@ class PaOrderController extends Controller
             'paOrders' => $query->paginate(25)->withQueryString(),
             'counts' => $counts,
             'statuses' => ['ANOMALI' => 'Anomali', 'DONE' => 'Done', 'ON_PROGRESS' => 'On Progress'],
+            'detailStatuses' => [
+                PaOrder::STATUS_UNASSIGNED => 'Belum Ditugaskan',
+                PaOrder::STATUS_ASSIGNED => 'Ditugaskan',
+                PaOrder::STATUS_ON_PROGRESS => 'Diproses',
+                PaOrder::STATUS_KENDALA => 'Kendala',
+                PaOrder::STATUS_CLOSE_ICRM => 'Close',
+                PaOrder::BLUEPRINT_STATUS_PENDING_QC => 'Pending QC',
+                PaOrder::QC_STATUS_PASSED => 'QC Lolos',
+                PaOrder::QC_STATUS_REJECTED => 'QC Ditolak',
+                PaOrder::BLUEPRINT_STATUS_BAST_ISSUED => 'BAST Terbit',
+                PaOrder::BLUEPRINT_STATUS_BAST_VOID => 'BAST Void',
+                PaOrder::BLUEPRINT_STATUS_PAID => 'Lunas',
+            ],
             'kantorPerwakilans' => KantorPerwakilan::query()->orderBy('nama')->get(),
         ]);
     }

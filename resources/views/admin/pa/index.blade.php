@@ -169,9 +169,16 @@
 		</select>
 		<select name="status" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua status</option>
-			@foreach ($statuses as $status => $label)
-				<option value="{{ $status }}" @selected(request('status') === $status)>{{ $label }}</option>
-			@endforeach
+			<optgroup label="Status ringkas">
+				@foreach ($statuses as $status => $label)
+					<option value="{{ $status }}" @selected(request('status') === $status)>{{ $label }}</option>
+				@endforeach
+			</optgroup>
+			<optgroup label="Status detail">
+				@foreach ($detailStatuses as $status => $label)
+					<option value="{{ $status === 'ON_PROGRESS' ? 'DETAIL_ON_PROGRESS' : $status }}" @selected(request('status') === ($status === 'ON_PROGRESS' ? 'DETAIL_ON_PROGRESS' : $status))>{{ $label }}</option>
+				@endforeach
+			</optgroup>
 		</select>
 		<select name="kantor_perwakilan_id" class="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm text-slate-700 focus:border-sky-400 focus:bg-white">
 			<option value="">Semua KP</option>
@@ -220,7 +227,7 @@
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->current_status !== \App\Models\PaOrder::STATUS_UNASSIGNED ? ($paOrder->currentOfficer?->name ?? '-') : '-' }}</td>
 							<td class="px-5 py-4 text-slate-500">{{ $paOrder->pa_date?->format('d/m/Y') ?? '-' }}</td>
 							<td class="px-5 py-4"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold {{ $paOrder->kategori_pa === 'Prioritas' ? 'bg-violet-100 text-violet-700' : 'bg-slate-100 text-slate-600' }}">{{ $paOrder->kategori_pa ?? 'All' }}</span></td>
-							<td class="px-5 py-4"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold {{ $paOrder->display_status === 'Anomali' ? 'bg-red-100 text-red-700' : ($paOrder->display_status === 'Done' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700') }}">{{ $paOrder->display_status }}</span></td>
+							<td class="px-5 py-4"><span class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold {{ $paOrder->display_status === 'Anomali' ? 'bg-red-100 text-red-700' : ($paOrder->display_status === 'Done' ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-700') }}">{{ $paOrder->display_status }}</span><p class="mt-1 whitespace-nowrap text-[11px] font-semibold text-slate-400">{{ $detailStatuses[$paOrder->current_status] ?? ($paOrder->current_status === 'DONE' ? 'Done' : str_replace('_', ' ', $paOrder->current_status)) }}</p></td>
 							<td class="px-5 py-4">
 								@php
 									$locationStatus = ($paOrder->latitude !== null && $paOrder->longitude !== null)
