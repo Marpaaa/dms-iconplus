@@ -332,8 +332,24 @@ class AssignmentController extends Controller
                     && $pa->kategori_pa !== PaOrder::normalizeKategoriPa($row['kategori_pa'])) {
                     $changes['kategori_pa'] = PaOrder::normalizeKategoriPa($row['kategori_pa']);
                 }
+                $importedStatus = mb_strtoupper(trim((string) ($row['status'] ?? '')));
+                if (in_array($importedStatus, ['ANOMALI', 'DONE'], true)) {
+                    $changes['current_status'] = $importedStatus === 'DONE'
+                        ? PaOrder::STATUS_DONE
+                        : PaOrder::STATUS_KENDALA;
+                    $changes['current_officer_id'] = null;
+                    $changes['assigned_date'] = null;
+                    $changes['kendala_reason_id'] = null;
+                    $changes['completed_at'] = $importedStatus === 'DONE' ? ($pa->completed_at ?? now()) : null;
+                }
                 if ($changes !== []) {
-                    $pa->update($changes);
+                    if (isset($changes['current_status'])) {
+                        $changes['updated_at'] = now();
+                        \Illuminate\Support\Facades\DB::table('pa_orders')->where('id', $pa->id)->update($changes);
+                        $pa->refresh();
+                    } else {
+                        $pa->update($changes);
+                    }
                 }
             }
 
@@ -346,7 +362,7 @@ class AssignmentController extends Controller
             }
 
             if ($pa->current_status !== PaOrder::STATUS_UNASSIGNED) {
-                $skipped[] = ['pa_number' => $number, 'alasan' => 'Sudah ' . $pa->current_status];
+                $skipped[] = ['pa_number' => $number, 'alasan' => 'Status ' . $pa->display_status . ', tidak masuk batch assignment'];
                 continue;
             }
 

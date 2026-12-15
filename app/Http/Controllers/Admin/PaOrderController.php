@@ -308,8 +308,23 @@ class PaOrderController extends Controller
                     && $paOrder->kategori_pa !== PaOrder::normalizeKategoriPa($row['kategori_pa'])) {
                     $changes['kategori_pa'] = PaOrder::normalizeKategoriPa($row['kategori_pa']);
                 }
+                $importedStatus = mb_strtoupper(trim((string) ($row['status'] ?? '')));
+                if (in_array($importedStatus, ['ANOMALI', 'DONE'], true)) {
+                    $changes['current_status'] = $importedStatus === 'DONE'
+                        ? PaOrder::STATUS_DONE
+                        : PaOrder::STATUS_KENDALA;
+                    $changes['current_officer_id'] = null;
+                    $changes['assigned_date'] = null;
+                    $changes['kendala_reason_id'] = null;
+                    $changes['completed_at'] = $importedStatus === 'DONE' ? ($paOrder->completed_at ?? now()) : null;
+                }
                 if ($changes !== []) {
-                    $paOrder->update($changes);
+                    if (isset($changes['current_status'])) {
+                        $changes['updated_at'] = now();
+                        \Illuminate\Support\Facades\DB::table('pa_orders')->where('id', $paOrder->id)->update($changes);
+                    } else {
+                        $paOrder->update($changes);
+                    }
                     $updated++;
                 } else {
                     $skipped[] = ['pa_number' => $number, 'alasan' => 'Sudah ada di Master Data PA'];
