@@ -229,6 +229,10 @@ class AssignmentController extends Controller
         $data = $request->validate([
             'kantor_perwakilan_id' => ['required', 'exists:kantor_perwakilan,id'],
             'pa_file' => ['required', 'file', 'extensions:xlsx,xls,csv', 'max:2048'],
+        ], [
+            'pa_file.required' => 'Pilih File Excel Batch PA dulu, baru pencet Preview Batch.',
+            'pa_file.extensions' => 'File Batch PA harus berformat .xlsx, .xls, atau .csv.',
+            'pa_file.max' => 'File Batch PA tidak boleh lebih besar dari 2 MB.',
         ]);
 
         $office = KantorPerwakilan::findOrFail($data['kantor_perwakilan_id']);

@@ -20,4 +20,12 @@ class GenerateAssignmentRequest extends FormRequest
             'officer_ids.*' => ['required', 'integer', 'exists:officers,id'],
         ];
     }
+
+    public function messages(): array
+    {
+        return [
+            'officer_ids.required' => 'Centang minimal satu petugas dulu, baru pencet Generate Tugas.',
+            'officer_ids.min' => 'Centang minimal satu petugas dulu, baru pencet Generate Tugas.',
+        ];
+    }
 }

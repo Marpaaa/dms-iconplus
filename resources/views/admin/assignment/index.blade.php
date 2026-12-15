@@ -26,16 +26,6 @@
 		<div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{{ session('error') }}</div>
 	@endif
 
-	@if($errors->any())
-		<div class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
-			<ul class="list-disc pl-5">
-				@foreach($errors->all() as $error)
-					<li>{{ $error }}</li>
-				@endforeach
-			</ul>
-		</div>
-	@endif
-
 	{{-- Pilih KP dulu untuk melihat daftar PA unassigned (tanpa upload file) --}}
 	<form method="GET" action="{{ route('admin.assignments.index') }}" class="page-panel mb-5 flex flex-wrap items-end gap-3 p-4">
 		<div class="min-w-[240px] flex-1">
@@ -84,7 +74,7 @@
 				<div class="mb-4 flex items-center justify-between">
 					<div>
 						<h3 class="text-lg font-bold text-slate-900">Petugas</h3>
-						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis. Salin pesan WhatsApp hanya berisi PA dari File Batch terbaru.</p>
+						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis. Salin reminder hanya berisi PA dari File Batch terbaru yang sudah di-Generate; sebelum Generate, isinya masih batch terakhir sebelumnya.</p>
 					</div>
 				</div>
 				<div class="space-y-3">
@@ -101,7 +91,7 @@
 															</div>
 							<div class="mt-3 flex flex-wrap gap-2">
 								@php($waMessage = app(\App\Services\WhatsappReminderService::class)->buildPaListMessage($officer->currentPaOrders))
-								<button type="button" data-copy-message="{{ $waMessage }}" @disabled($waMessage === '') class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Salin pesan WhatsApp</button>
+								<button type="button" data-copy-message="{{ $waMessage }}" @disabled($waMessage === '') class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Salin reminder batch terakhir</button>
 							</div>
 						</div>
 					@empty
