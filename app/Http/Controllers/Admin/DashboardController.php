@@ -28,6 +28,7 @@ class DashboardController extends Controller
             'kantor_perwakilan_id' => ['nullable', 'integer', 'exists:kantor_perwakilan,id'],
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+            'kategori_pa' => ['nullable', 'string', 'in:All,Prioritas'],
         ]);
         $kantorPerwakilan = KantorPerwakilan::orderBy('nama')->get();
 
@@ -238,7 +239,10 @@ class DashboardController extends Controller
             ['label' => 'Lunas', 'count' => $paidCount],
         ];
 
+        $monitoring = $this->monitoringData($filters, $doneStatuses, $total, $doneCount);
+
         return view('admin.dashboard.index', [
+            'monitoring' => $monitoring,
             'total' => $total,
             'filters' => $filters,
             'kantorPerwakilan' => $kantorPerwakilan,
@@ -280,6 +284,87 @@ class DashboardController extends Controller
         ]);
     }
 
+    private function monitoringData(array $filters, array $doneStatuses, int $total, int $done): array
+    {
+        $anomaliQuery = fn () => $this->filteredPaOrders($filters)
+            ->where('current_status', PaOrder::STATUS_KENDALA)
+            ->where(fn (Builder $query) => $query->whereNull('kendala_reason_id')
+                ->orWhereHas('kendalaReason', fn ($reason) => $reason->whereIn('label', PaOrder::ANOMALI_KENDALA_LABELS)));
+        $anomali = $anomaliQuery()->count();
+        $onProgress = max(0, $total - $done - $anomali);
+        $percentage = fn ($count) => $total > 0 ? round($count / $total * 100, 2) : 0;
+
+        $month = ! empty($filters['from_date'])
+            ? \Illuminate\Support\Carbon::parse($filters['from_date'])->startOfMonth()
+            : now()->startOfMonth();
+        $doneDates = $this->filteredPaOrders($filters)
+            ->whereIn('current_status', $doneStatuses)
+            ->whereBetween('completed_at', [$month->copy()->startOfMonth(), $month->copy()->endOfMonth()])
+            ->pluck('completed_at');
+        $weeks = collect(range(1, 5))->map(function ($week) use ($doneDates, $month) {
+            $startDay = ($week - 1) * 7 + 1;
+            $endDay = min($week * 7, $month->daysInMonth);
+
+            return [
+                'label' => 'Week ' . $week,
+                'range' => $startDay . '–' . $endDay . ' ' . $month->translatedFormat('F'),
+                'count' => $doneDates->filter(fn ($date) => $date && (int) ceil($date->day / 7) === $week)->count(),
+            ];
+        })->all();
+
+        $detailDone = $this->filteredPaOrders($filters)
+            ->whereIn('current_status', $doneStatuses)
+            ->whereNotNull('pa_date')
+            ->selectRaw("DATE_FORMAT(pa_date, '%Y-%m') as month_key, COUNT(*) as total")
+            ->groupBy('month_key')
+            ->orderBy('month_key')
+            ->get()
+            ->map(fn ($row) => [
+                'label' => \Illuminate\Support\Carbon::createFromFormat('Y-m', $row->month_key)->translatedFormat('F Y'),
+                'count' => (int) $row->total,
+            ])->all();
+
+        $statusCounts = $this->filteredPaOrders($filters)
+            ->selectRaw('current_status, COUNT(*) as total')
+            ->groupBy('current_status')
+            ->pluck('total', 'current_status');
+        $kendalaTotal = (int) ($statusCounts[PaOrder::STATUS_KENDALA] ?? 0);
+        $detailOnProgress = collect([
+            ['label' => 'Belum ditugaskan', 'count' => (int) ($statusCounts[PaOrder::STATUS_UNASSIGNED] ?? 0)],
+            ['label' => 'Ditugaskan', 'count' => (int) ($statusCounts[PaOrder::STATUS_ASSIGNED] ?? 0)],
+            ['label' => 'Diproses petugas', 'count' => (int) ($statusCounts[PaOrder::STATUS_ON_PROGRESS] ?? 0)],
+            ['label' => 'Kendala (bukan anomali)', 'count' => max(0, $kendalaTotal - $anomali)],
+            ['label' => 'QC ditolak', 'count' => (int) ($statusCounts[PaOrder::QC_STATUS_REJECTED] ?? 0)],
+        ])->filter(fn ($row) => $row['count'] > 0)->values()->all();
+
+        $detailKendala = $this->filteredPaOrders($filters)
+            ->leftJoin('kendala_reasons', 'kendala_reasons.id', '=', 'pa_orders.kendala_reason_id')
+            ->where('pa_orders.current_status', PaOrder::STATUS_KENDALA)
+            ->selectRaw("COALESCE(kendala_reasons.label, 'Tanpa alasan') as label, COUNT(*) as total")
+            ->groupBy('label')
+            ->orderByDesc('total')
+            ->get()
+            ->map(fn ($row) => ['label' => $row->label, 'count' => (int) $row->total])
+            ->all();
+
+        return [
+            'status' => [
+                'done' => ['count' => $done, 'percentage' => $percentage($done)],
+                'on_progress' => ['count' => $onProgress, 'percentage' => $percentage($onProgress)],
+                'anomali' => ['count' => $anomali, 'percentage' => $percentage($anomali)],
+            ],
+            'weekly' => [
+                'month_label' => $month->translatedFormat('F Y'),
+                'weeks' => $weeks,
+                'total' => collect($weeks)->sum('count'),
+                'max' => max(1, collect($weeks)->max('count')),
+            ],
+            'detail_done' => $detailDone,
+            'detail_on_progress' => $detailOnProgress,
+            'detail_kendala' => $detailKendala,
+        ];
+    }
+
     private function filteredPaOrders(array $filters): Builder
     {
         return $this->applyDashboardFilters(PaOrder::query(), $filters);
@@ -298,7 +383,8 @@ class DashboardController extends Controller
                 });
             })
             ->when($filters['from_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('pa_orders.pa_date', '>=', $date))
-            ->when($filters['to_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('pa_orders.pa_date', '<=', $date));
+            ->when($filters['to_date'] ?? null, fn (Builder $query, $date) => $query->whereDate('pa_orders.pa_date', '<=', $date))
+            ->when($filters['kategori_pa'] ?? null, fn (Builder $query, $kategori) => $query->where('pa_orders.kategori_pa', $kategori));
     }
 
     private function qcRejectionCountsByOfficer(array $filters, string $notePattern)
@@ -652,6 +738,7 @@ class DashboardController extends Controller
             'kantor_perwakilan_id' => ['nullable', 'integer', 'exists:kantor_perwakilan,id'],
             'from_date' => ['nullable', 'date'],
             'to_date' => ['nullable', 'date', 'after_or_equal:from_date'],
+            'kategori_pa' => ['nullable', 'string', 'in:All,Prioritas'],
         ]);
 
         $statusCounts = $this->filteredPaOrders($filters)
@@ -734,6 +821,7 @@ class DashboardController extends Controller
             'kendala' => $todayStatusCounts[PaOrder::STATUS_KENDALA] ?? 0,
         ];
 
+        $monitoring = $this->monitoringData($filters, $doneStatuses, $total, $done);
         $kp = ! empty($filters['kantor_perwakilan_id'])
             ? KantorPerwakilan::find($filters['kantor_perwakilan_id'])
             : null;
@@ -742,6 +830,7 @@ class DashboardController extends Controller
             ['KP', $kp ? $kp->kode . ' · ' . $kp->nama : 'Semua KP'],
             ['Tanggal PA dari', $filters['from_date'] ?? ''],
             ['Tanggal PA sampai', $filters['to_date'] ?? ''],
+            ['Kategori PA', $filters['kategori_pa'] ?? 'Semua Kategori'],
             [],
             ['Indikator', 'Nilai'],
             ['Total PA Deaktivasi', number_format($total)],
@@ -768,6 +857,24 @@ class DashboardController extends Controller
             ['Done', number_format($todaySummary['done'])],
             ['On Progress', number_format($todaySummary['progress'])],
             ['Kendala', number_format($todaySummary['kendala'])],
+            [],
+            ['Status', 'Jumlah', '%'],
+            ['Done', number_format($monitoring['status']['done']['count']), $monitoring['status']['done']['percentage'] . '%'],
+            ['On Progress', number_format($monitoring['status']['on_progress']['count']), $monitoring['status']['on_progress']['percentage'] . '%'],
+            ['Anomali', number_format($monitoring['status']['anomali']['count']), $monitoring['status']['anomali']['percentage'] . '%'],
+            [],
+            ['Done per minggu (' . $monitoring['weekly']['month_label'] . ')', 'Jumlah'],
+            ...collect($monitoring['weekly']['weeks'])->map(fn ($week) => [$week['label'] . ' (' . $week['range'] . ')', number_format($week['count'])])->all(),
+            ['Total Keseluruhan', number_format($monitoring['weekly']['total'])],
+            [],
+            ['Detail Done per bulan PA', 'Total PA'],
+            ...collect($monitoring['detail_done'])->map(fn ($row) => [$row['label'], number_format($row['count'])])->all(),
+            [],
+            ['Detail On Progress', 'Total PA'],
+            ...collect($monitoring['detail_on_progress'])->map(fn ($row) => [$row['label'], number_format($row['count'])])->all(),
+            [],
+            ['Detail Kendala', 'Total PA'],
+            ...collect($monitoring['detail_kendala'])->map(fn ($row) => [$row['label'], number_format($row['count'])])->all(),
         ];
 
         return response()->streamDownload(function () use ($rows) {
