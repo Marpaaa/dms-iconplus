@@ -98,16 +98,17 @@ class AssignmentController extends Controller
         }
 
         $batchPas = collect();
+        $batchReminderPas = collect();
         $batchTotal = 0;
         $batchPaIds = [];
         if ($batch && $selectedKantorPerwakilan && (int) $batch['kantor_perwakilan_id'] === $selectedKantorPerwakilan->id) {
             $batchPaIds = array_values(array_unique(array_map('intval', (array) ($batch['pa_ids'] ?? []))));
             $batchTotal = count($batchPaIds);
-            $batchPas = PaOrder::with('region')
+            $batchReminderPas = PaOrder::with('region')
                 ->whereIn('id', $batchPaIds)
                 ->orderBy('pa_number')
-                ->limit(100)
                 ->get();
+            $batchPas = $batchReminderPas->take(100);
         }
 
         // Daftar PA yang belum ditugaskan di KP ini. Satu search bar
@@ -129,7 +130,7 @@ class AssignmentController extends Controller
         }
 
         return view('admin.assignment.index', compact(
-            'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas', 'batchTotal',
+            'kantorPerwakilan', 'selectedKantorPerwakilan', 'officers', 'batch', 'batchPas', 'batchReminderPas', 'batchTotal',
             'unassignedPas', 'unassignedTotal', 'search'
         ));
     }
@@ -463,6 +464,33 @@ class AssignmentController extends Controller
                 'q' => $data['q'] ?? null,
             ], fn ($value) => filled($value)))
             ->with('status', $message);
+    }
+
+    public function removeFromBatch(Request $request)
+    {
+        $this->authorize('generateAssignment');
+
+        $data = $request->validate([
+            'kantor_perwakilan_id' => ['required', 'exists:kantor_perwakilan,id'],
+            'pa_id' => ['required', 'integer', 'exists:pa_orders,id'],
+        ]);
+
+        $batch = session('assignment_batch');
+        if ($batch && (int) ($batch['kantor_perwakilan_id'] ?? 0) === (int) $data['kantor_perwakilan_id']) {
+            $batch['pa_ids'] = array_values(array_filter(
+                array_map('intval', (array) ($batch['pa_ids'] ?? [])),
+                fn ($id) => $id !== (int) $data['pa_id']
+            ));
+            $batch['file_pa_ids'] = array_values(array_filter(
+                array_map('intval', (array) ($batch['file_pa_ids'] ?? [])),
+                fn ($id) => $id !== (int) $data['pa_id']
+            ));
+            session(['assignment_batch' => $batch]);
+        }
+
+        return redirect()
+            ->route('admin.assignments.index', ['kantor_perwakilan_id' => $data['kantor_perwakilan_id']])
+            ->with('status', 'PA dikeluarkan dari batch.');
     }
 
     /**

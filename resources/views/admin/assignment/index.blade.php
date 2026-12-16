@@ -74,7 +74,7 @@
 				<div class="mb-4 flex items-center justify-between">
 					<div>
 						<h3 class="text-lg font-bold text-slate-900">Petugas</h3>
-						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis. Salin reminder hanya berisi PA dari batch terakhir yang sudah di-Generate; sebelum Generate, isinya masih batch terakhir sebelumnya.</p>
+						<p class="text-xs text-slate-400">Centang dulu petugas yang menerima tugas. Tidak ada yang tercentang otomatis. Salin reminder berisi PA yang sedang ada di batch, bisa disalin sebelum Generate.</p>
 					</div>
 				</div>
 				<div class="space-y-3">
@@ -90,8 +90,8 @@
 								</label>
 															</div>
 							<div class="mt-3 flex flex-wrap gap-2">
-								@php($waMessage = app(\App\Services\WhatsappReminderService::class)->buildPaListMessage($officer->currentPaOrders))
-								<button type="button" data-copy-message="{{ $waMessage }}" @disabled($waMessage === '') class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Salin reminder batch terakhir</button>
+								@php($waMessage = app(\App\Services\WhatsappReminderService::class)->buildPaListMessage($batchReminderPas))
+								<button type="button" data-copy-message="{{ $waMessage }}" @disabled($waMessage === '') class="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50">Salin reminder batch</button>
 							</div>
 						</div>
 					@empty
@@ -110,8 +110,14 @@
 				@else
 					<div class="max-h-80 space-y-2 overflow-y-auto">
 						@forelse ($batchPas as $pa)
-							<div class="flex items-center justify-between border-b border-slate-100 pb-2 text-sm">
-								<div>
+							<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 text-sm">
+								<form method="POST" action="{{ route('admin.assignments.remove-from-batch') }}" class="shrink-0">
+									@csrf
+									<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
+									<input type="hidden" name="pa_id" value="{{ $pa->id }}">
+									<button type="submit" title="Keluarkan dari batch" aria-label="Keluarkan {{ $pa->pa_number }} dari batch" class="flex h-6 w-6 items-center justify-center rounded-full border border-rose-200 bg-rose-50 text-xs font-bold text-rose-600 hover:bg-rose-100">✕</button>
+								</form>
+								<div class="min-w-0 flex-1">
 									<p class="font-semibold text-slate-700">{{ $pa->pa_number }}</p>
 									<p class="text-xs text-slate-400">{{ $pa->wilayah_display ?? '-' }} · {{ $pa->pa_date?->format('d/m/Y') }}</p>
 								</div>

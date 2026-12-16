@@ -119,6 +119,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/assignments/generate', [AssignmentController::class, 'generate'])->name('assignments.generate');
         Route::post('/assignments/batch-preview', [AssignmentController::class, 'batchPreview'])->name('assignments.batch-preview');
         Route::post('/assignments/add-to-batch', [AssignmentController::class, 'addToBatch'])->name('assignments.add-to-batch');
+        Route::post('/assignments/remove-from-batch', [AssignmentController::class, 'removeFromBatch'])->name('assignments.remove-from-batch');
         Route::get('/assignments/template', [AssignmentController::class, 'template'])->name('assignments.template');
         Route::get('/assignments', [AssignmentController::class, 'index'])->name('assignments.index');
         Route::patch('/assignments/{assignment}', [AssignmentController::class, 'reassign'])->name('assignments.reassign');
