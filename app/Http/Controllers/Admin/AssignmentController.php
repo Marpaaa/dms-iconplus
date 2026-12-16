@@ -472,25 +472,36 @@ class AssignmentController extends Controller
 
         $data = $request->validate([
             'kantor_perwakilan_id' => ['required', 'exists:kantor_perwakilan,id'],
-            'pa_id' => ['required', 'integer', 'exists:pa_orders,id'],
+            'pa_id' => ['nullable', 'integer', 'exists:pa_orders,id'],
+            'pa_ids' => ['nullable', 'array'],
+            'pa_ids.*' => ['integer', 'exists:pa_orders,id'],
+            'select_all_batch' => ['nullable', 'boolean'],
         ]);
 
+        $removeIds = array_values(array_unique(array_filter(array_map('intval', array_merge(
+            isset($data['pa_id']) ? [$data['pa_id']] : [],
+            (array) ($data['pa_ids'] ?? [])
+        )))));
+
         $batch = session('assignment_batch');
+        if (! empty($data['select_all_batch']) && $batch) {
+            $removeIds = array_values(array_unique(array_map('intval', (array) ($batch['pa_ids'] ?? []))));
+        }
         if ($batch && (int) ($batch['kantor_perwakilan_id'] ?? 0) === (int) $data['kantor_perwakilan_id']) {
             $batch['pa_ids'] = array_values(array_filter(
                 array_map('intval', (array) ($batch['pa_ids'] ?? [])),
-                fn ($id) => $id !== (int) $data['pa_id']
+                fn ($id) => ! in_array($id, $removeIds, true)
             ));
             $batch['file_pa_ids'] = array_values(array_filter(
                 array_map('intval', (array) ($batch['file_pa_ids'] ?? [])),
-                fn ($id) => $id !== (int) $data['pa_id']
+                fn ($id) => ! in_array($id, $removeIds, true)
             ));
             session(['assignment_batch' => $batch]);
         }
 
         return redirect()
             ->route('admin.assignments.index', ['kantor_perwakilan_id' => $data['kantor_perwakilan_id']])
-            ->with('status', 'PA dikeluarkan dari batch.');
+            ->with('status', count($removeIds) . ' PA dikeluarkan dari batch.');
     }
 
     /**

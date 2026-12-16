@@ -108,9 +108,19 @@
 				@if ($batchPas->isEmpty() && empty($batch['skipped']))
 					<p class="text-sm text-slate-400">Belum ada PA di batch. Upload file Excel di atas, atau centang PA dari daftar di bawah.</p>
 				@else
+					<form id="remove-batch-form" method="POST" action="{{ route('admin.assignments.remove-from-batch') }}" class="mb-3 flex items-center justify-between gap-2">
+						@csrf
+						<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
+						<label class="flex items-center gap-2 text-xs font-medium text-slate-600">
+							<input type="checkbox" id="batch-select-all" name="select_all_batch" value="1" class="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500">
+							Pilih semua di batch
+						</label>
+						<button type="submit" class="rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-600 hover:bg-rose-100">Keluarkan yang dipilih</button>
+					</form>
 					<div class="max-h-80 space-y-2 overflow-y-auto">
 						@forelse ($batchPas as $pa)
 							<div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-2 text-sm">
+								<input type="checkbox" name="pa_ids[]" value="{{ $pa->id }}" form="remove-batch-form" class="batch-pa-check h-4 w-4 shrink-0 rounded border-slate-300 text-sky-600 focus:ring-sky-500" aria-label="Pilih {{ $pa->pa_number }}">
 								<form method="POST" action="{{ route('admin.assignments.remove-from-batch') }}" class="shrink-0">
 									@csrf
 									<input type="hidden" name="kantor_perwakilan_id" value="{{ $selectedKantorPerwakilan->id }}">
@@ -289,3 +299,8 @@
 		});
 	</script>
 @endpush
+<script>
+document.getElementById('batch-select-all')?.addEventListener('change', function () {
+    document.querySelectorAll('.batch-pa-check').forEach(function (box) { box.checked = this.checked; }.bind(this));
+});
+</script>
